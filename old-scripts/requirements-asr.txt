@@ -1,0 +1,5 @@
+# venv "asr": extract, transcribe (also fine for rewrite)
+whisperx
+google-genai
+numpy
+soundfile

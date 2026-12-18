@@ -1,0 +1,6 @@
+# venv "tts": dub, splice (also fine for extract and refclip)
+chatterbox-tts
+numpy
+soundfile
+setuptools<82
+windows-curses
