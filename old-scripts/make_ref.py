@@ -242,7 +242,10 @@ def main():
     p.add_argument("--select", help="skip the UI: ids like 3,7,12-15")
     args = p.parse_args()
 
-    segs = json.loads(Path(args.transcript).read_text(encoding="utf-8"))
+    transcript = json.loads(Path(args.transcript).read_text(encoding="utf-8"))
+    segs = transcript.get("segments") if isinstance(transcript, dict) else transcript
+    if not isinstance(segs, list):
+        sys.exit("transcript must be a list or contain a 'segments' list")
     if not segs:
         sys.exit("transcript is empty")
 

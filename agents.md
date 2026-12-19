@@ -96,3 +96,7 @@ These are wanted eventually. None is built in the first version unless noted in 
 - **Per-viewer filter settings**, so different family members can have different lines.
 - **Approval states and what family members see** (original or clean only, approved or not yet).
 - **A richer reporting flow** that goes beyond the simple marker.
+
+## Developer Note:
+
+You are never allowed, under any circumstance, to read, view print, or interact with `.env` in any way! If you need to verify its syntax, ask the user to do it themselves and report back to you. You ***never*** view it!
