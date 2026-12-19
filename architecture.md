@@ -13,6 +13,12 @@ The main structural decisions in this document have been approved. Details marke
 ```text
 root/
   src/
+    protocol/
+      v1/
+        envelope.schema.json   shared envelope definition
+        service.schema.json    shared service operations and payload definitions
+        stt.schema.json        STT payload definitions
+        tts.schema.json        TTS payload definitions
     services/
       tts/
         .venv/                 local TTS Python environment (created locally)
@@ -140,13 +146,161 @@ class TranscribeRequest {
 
 In use, Node code passes `TranscribeRequest` instances between JS modules. Communication calls `toObject()` before JSON serialization. On receipt, Communication validates the JSON object and calls `TranscribeRequest.fromObject()` to create the JS instance. Python validates the same compact fields on its side and maps them into its own request representation. A persisted data class follows the same construction and validation rules, with its load/save behavior routed through Storage.
 
+This example illustrates class construction and field conversion; its object shape is not a complete protocol message. Actual transmitted messages must use the envelope below, with request identity on the envelope and operation-specific fields in its data payload. Payload classes and fields are refined during development with the owner involved.
+
 ## Message protocol
 
 The browser client, Node.js orchestrator, and Python services use one JSON-based envelope and protocol. The message types differ by operation, but the envelope shape and validation approach are shared.
 
 Inside JavaScript, messages are instances of message classes with descriptive property names. Each message class provides `toObject()` to map its properties to compact JSON keys for transmission, and `fromObject()` to validate received JSON and construct the class. Python validates received JSON on its side and maps it into its own request or result objects. Each side validates messages at its boundary; neither side trusts a parsed JSON payload merely because it is syntactically valid.
 
-The transmitted JSON uses short, documented keys to keep messages compact. For example, the protocol may use `v` for version, `id` for correlation, `op` for operation, and `d` for data. These are examples, not a finalized field list. Message operations, required fields, progress events, error shape, and version behavior must be documented before implementation.
+### Shared protocol definitions
+
+`src/protocol/v1/` is the single source of truth for the transmitted protocol. Node and both Python services load the same JSON Schema Draft 2020-12 files from the repository. Do not maintain separate copies of the schemas in each service.
+
+- `envelope.schema.json` defines the common envelope and its message types.
+- `service.schema.json` defines common service messages, including status and error payloads.
+- `stt.schema.json` defines STT request, event, and result payloads.
+- `tts.schema.json` defines TTS request, event, and result payloads.
+
+The schemas define required fields, data types, allowed operations, option names, and value constraints. Validation must check both the envelope and the payload appropriate to its operation and message type. Node uses Ajv and Python uses `jsonschema`, configured for the same schema draft. Schema references resolve to the shared local definitions.
+
+Message and payload classes still exist in each language. Schemas define the common wire contract; classes supply private state, getters, behavior, and compact-field conversion. In JS, the envelope's `data` property is an operation-specific class instance. Nested `toObject()` and `fromObject()` conversions preserve that class-based model across serialization.
+
+Configuration supplies selected option values, and JS factories apply defaults before sending explicit requests. The schemas declare allowed values; validators reject invalid values without silently coercing types or inserting defaults. Python must not independently choose different defaults for those requests.
+
+### Approved envelope
+
+Every protocol message has these five required fields:
+
+| JSON key | JS property | Meaning |
+| --- | --- | --- |
+| `v` | `version` | Protocol version; initially the integer `1`. |
+| `id` | `requestId` | Non-empty string identifying one request and all messages associated with it. |
+| `t` | `messageType` | One of `req`, `ack`, `evt`, `res`, or `err`. |
+| `op` | `operation` | Operation being performed, such as `stt.transcribe`. |
+| `d` | `data` | Object containing the operation-specific payload. |
+
+| Message type | Meaning |
+| --- | --- |
+| `req` | Request work or information. |
+| `ack` | Request was validated and accepted; this does not mean the work is complete. |
+| `evt` | Progress or another informational event associated with the request. |
+| `res` | Successful final result. |
+| `err` | Request was rejected or failed. |
+
+All responses and events for a request retain its `id` and `op`. During normal operation a request produces exactly one terminal `res` or `err`; `ack` and `evt` are intermediate messages. A connection loss can prevent a terminal message from reaching Node, so recovery must reconcile state rather than assume failure.
+
+Sender and destination fields are not required in the initial envelope: the WebSocket connection identifies the connected service. Node handles returning messages to the appropriate client. Changes to the envelope or these lifecycle rules are structural changes and require owner approval.
+
+### Payload development and owner involvement
+
+**The envelope and shared-schema structure above are agreed. Exact payload fields remain open for the implementing agents to determine as they develop each service. INCLUDE THE OWNER in the loop on payload additions and changes.**
+
+When adding, removing, renaming, or changing a payload field or option, explain to the owner what is changing, why it is needed, and how it affects the sender and receiver. Do not silently evolve the protocol in an individual service. Agents may work out implementation details within the approved structure, but must keep the owner informed and involved in these contract decisions; structural changes still require approval.
+
+Record each agreed payload definition in the shared schemas and update the corresponding classes, serializers, validators, and documentation on both sides together. This applies to requests, acknowledgments, progress events, results, status data, and errors. The JSON examples below illustrate the intended exchanges; they do not freeze every payload field, option, or value constraint.
+
+### Example exchanges
+
+An STT request carries artifact paths and explicit options. These paths are illustrative; real requests use full paths chosen by Node Storage.
+
+```json
+{
+  "v": 1,
+  "id": "req-42",
+  "t": "req",
+  "op": "stt.transcribe",
+  "d": {
+    "in": "C:/library/title-7/dialogue.wav",
+    "out": "C:/library/title-7/attempt-1/transcript.json",
+    "opts": { "lang": "en", "batch": 8 }
+  }
+}
+```
+
+After validating and accepting the request, STT acknowledges it:
+
+```json
+{"v":1,"id":"req-42","t":"ack","op":"stt.transcribe","d":{}}
+```
+
+Progress can describe a phase and, when measurable, completed and total units:
+
+```json
+{
+  "v": 1,
+  "id": "req-42",
+  "t": "evt",
+  "op": "stt.transcribe",
+  "d": { "phase": "aligning", "done": 3, "total": 10, "unit": "chunks" }
+}
+```
+
+Progress counts and their unit are optional as a group. A model call may only report its phase; do not invent percentages when progress is unknown. A successful result is sent after the output file has been completely written and finalized:
+
+```json
+{
+  "v": 1,
+  "id": "req-42",
+  "t": "res",
+  "op": "stt.transcribe",
+  "d": {
+    "out": "C:/library/title-7/attempt-1/transcript.json",
+    "segments": 842,
+    "duration": 5231.614
+  }
+}
+```
+
+A TTS request uses the same envelope:
+
+```json
+{
+  "v": 1,
+  "id": "req-43",
+  "t": "req",
+  "op": "tts.generate",
+  "d": {
+    "text": "Unfortunately, no.",
+    "ref": "C:/library/title-7/references/speaker-2.wav",
+    "out": "C:/library/title-7/attempt-1/edit-42.wav",
+    "opts": { "exag": 0.5, "cfg": 0.5 }
+  }
+}
+```
+
+The TTS result reports the finalized output path and useful audio metadata, such as natural duration, sample rate, and channel count. The dubbing stage can handle take selection and fitting generated audio to its edit window.
+
+Error payloads use one shared shape across operations, carrying a machine-readable code, a human-readable message, and an indication of whether retrying the work might succeed. For example:
+
+```json
+{
+  "v": 1,
+  "id": "req-43",
+  "t": "err",
+  "op": "tts.generate",
+  "d": {
+    "code": "INPUT_NOT_FOUND",
+    "msg": "The reference audio file does not exist.",
+    "retry": false
+  }
+}
+```
+
+JobQueue decides whether and when to retry. Shared error-code examples include `INVALID_MESSAGE`, `UNSUPPORTED_VERSION`, `UNKNOWN_OPERATION`, `BUSY`, `INPUT_NOT_FOUND`, and `PROCESSING_FAILED`. Exact payload fields, the error-code list, and handling of messages too malformed to identify a request must be settled in the shared definitions with the owner involved.
+
+### Service lifecycle and recovery
+
+- `service.status` reports service identity, a startup instance ID, state (`loading`, `ready`, `busy`, or `error`), supported operations, and its active request ID if any. Node requests it on connection and reconnection. Exact payload keys remain open as described above.
+- Each Python service accepts one active processing request at a time. It rejects additional processing work with `BUSY`; waiting work belongs to JobQueue. Status requests remain available while processing runs.
+- JobQueue still coordinates GPU-heavy work across both services, even though both servers can run simultaneously.
+- Pause works at saved stage or chunk boundaries: finish the current unit and stop dispatching more. Interrupting a model in the middle of a call is not required initially.
+- A dropped connection leaves the processing outcome uncertain. Node checks the service's status and saved artifacts before dispatching a replacement request. Service status is not a durable job database.
+- Every retry gets a new request ID and output path so an older attempt cannot overwrite the newer attempt. Node validates an output before adopting it into persisted title state.
+- Protocol version `v` and transcript file `schema_version` are independent. Envelope changes must not force regeneration of existing transcripts.
+
+Schema validation checks message structure. Services must also check operational conditions such as input existence and output permissions. Node must validate output artifacts and their association with the requested work before marking a JobItem complete.
 
 Large media and artifacts are not sent inside WebSocket JSON messages. Messages carry commands, options, progress, errors, metadata, and filesystem paths to artifacts. This keeps transport separate from media storage and avoids holding large audio or video payloads in memory for message handling.
 
@@ -189,8 +343,8 @@ The architecture establishes responsibilities and boundaries; it does not yet de
 - The concrete first-version title intake and disc-ripping behavior.
 - The review interaction and how voice references are selected and stored.
 - The exact JobTitleRequest and JobItem fields, retry rules, and pause/resume boundaries.
-- The exact JSON envelope keys, operations, result and progress messages, errors, and validation rules.
-- Python service startup, health checking, and configuration details.
+- The exact payload fields, options, result metadata, progress details, error codes, and validation constraints in the shared schemas. Implementing agents must include the owner in additions and changes; the envelope itself is agreed above.
+- Python service startup and configuration details, plus the concrete status payload within the agreed lifecycle.
 - The specific topic rewrite provider and configuration.
 
 These decisions must preserve the approved structure. A structural change requires owner approval before code is written.
