@@ -1,0 +1,3 @@
+src/services/stt/.venv/
+src/services/tts/.venv/
+**/__pycache__/

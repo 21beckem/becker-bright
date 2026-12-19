@@ -27,7 +27,7 @@ The proposed error codes are `INVALID_MESSAGE`, `UNSUPPORTED_VERSION`, `UNKNOWN_
 
 ## Artifact and recovery rules
 
-Node Storage chooses full input and unique output paths. The service checks input existence and checks that the output resolves within its configured allowed workspace root. The service writes to a temporary file in the output directory, validates the artifact, and finalizes it before sending `res`. A failed attempt does not present an incomplete file at the final path. Each retry uses a new request ID and output path. Node compares returned paths with its request and validates the output artifact before updating title and JobItem state.
+Node Storage chooses full input and unique output paths, which may be on external drives. The service checks input existence, requires a preexisting output directory and a new output path, and does not know the title workspace layout. The service writes to a temporary file in the output directory, validates the artifact, and finalizes it before sending `res`. A failed attempt does not present an incomplete file at the final path. Each retry uses a new request ID and output path. Node compares returned paths with its request and validates the output artifact before updating title and JobItem state.
 
 After a disconnect, Node requests `service.status` and examines saved artifacts before it sends replacement work. The service does not maintain a durable job database. Transcript file `schema_version` is independent of protocol `v`; loading existing compatible transcripts must preserve segment IDs, full available timing precision, word scores, and speaker confidence.
 

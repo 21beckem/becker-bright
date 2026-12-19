@@ -310,7 +310,7 @@ The initial service deployment assumes Node.js and both Python services run on t
 
 For example, an STT request carries an input dialogue-audio path, an output transcript path, and transcription settings. STT writes the transcript and returns a small result containing status, the output path, and useful metadata. A TTS request carries replacement text, a reference-audio path, an output audio path, and generation settings. TTS writes the audio and returns status and metadata. Audio samples, video frames, and complete files are not embedded in the WebSocket messages.
 
-Node owns title and job state. Services do not choose arbitrary workspace paths or update title records. The Node-side client validates returned paths and metadata before marking a JobItem complete. Services validate that requested inputs exist and that output paths are within the workspace or output area assigned for that request. Temporary output files are finalized only after a successful write.
+Node owns title and job state. Services do not choose artifact paths or update title records. The Node-side client validates returned paths and metadata before marking a JobItem complete. Services accept the full artifact paths supplied in each request, including paths on external drives, and do not know the title workspace layout. They validate that requested inputs exist and that the output directory is available. Temporary output files are finalized only after a successful write.
 
 If services later run on separate machines, this shared-filesystem assumption must be replaced with an explicit shared storage or file-transfer design. That is not part of the first version.
 

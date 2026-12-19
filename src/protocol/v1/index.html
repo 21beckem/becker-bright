@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protocol Tester</title>
+<style>
+:root{--bg:#14161a;--panel:#1a1d23;--input:#0f1115;--line:#2b303a;--fg:#d8dde6;--dim:#8a93a3;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24;--acc:#60a5fa}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{display:grid;grid-template-columns:1fr 1fr;height:100%}
+#left{overflow:auto;padding:12px 14px 40px;border-right:1px solid var(--line);min-width:0}
+#right{display:flex;flex-direction:column;min-width:0;min-height:0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+h2:first-of-type{margin-top:4px}
+button,input,select,textarea{font:inherit;color:var(--fg)}
+input,select,textarea{background:var(--input);border:1px solid var(--line);border-radius:4px;padding:4px 7px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--acc);border-color:var(--acc)}
+input[type=checkbox]{accent-color:var(--acc)}
+button{background:#262b34;border:1px solid var(--line);border-radius:4px;padding:3px 10px;cursor:pointer}
+button:hover:not(:disabled){background:#2f3541}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:#2563eb;border-color:#2563eb;font-weight:600;padding:5px 18px}
+button.primary:hover:not(:disabled){background:#3b74f0}
+button.on{background:#334155;border-color:var(--acc)}
+.hint{color:var(--dim);font-size:11.5px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+#banner .msg{background:#3b1d1d;border:1px solid #7f1d1d;color:#fecaca;padding:6px 10px;border-radius:4px;margin-bottom:6px;white-space:pre-wrap}
+/* connections */
+.conn{display:flex;gap:6px;align-items:center;margin:4px 0}
+.conn .nm{width:70px}.conn .url{flex:1}
+.dot{width:10px;height:10px;border-radius:50%;background:#555;flex:none}
+.dot.open{background:var(--ok)}.dot.connecting{background:var(--warn);animation:p 1s infinite}.dot.retry{background:var(--bad)}.dot.off{background:#555}
+@keyframes p{50%{opacity:.35}}
+/* form */
+#header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.chip{background:#232833;border-radius:10px;padding:1px 8px;color:#b7c0d0}
+.idf{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.idf .errs{flex-basis:100%}
+.idin{width:300px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.field{margin:7px 0}
+.fhead{display:flex;gap:7px;align-items:baseline;flex-wrap:wrap}
+.lbl{font-weight:600}.req{color:var(--bad)}
+.ctl>input[type=text],.ctl>input[type=number],.ctl>select,.ctl>textarea{width:100%;max-width:460px}
+.ctl>textarea{min-height:70px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.obj{border-left:2px solid var(--line);padding-left:11px;margin:4px 0 4px 2px}
+.const{color:#c4b5fd}
+.row2{display:flex;gap:6px;align-items:flex-start;margin:4px 0}.row2>.field{flex:1;margin:0}
+.field.err>.fhead .lbl{color:var(--bad)}
+.field.err>.ctl>input,.field.err>.ctl>select,.field.err>.ctl>textarea,.field.err .idin{border-color:var(--bad)}
+.errmsg{color:var(--bad);font-size:11.5px}
+textarea.bad{border-color:var(--bad)}
+#jsonbox{width:100%;height:340px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+#status{margin:10px 0 4px}
+#status .ok{color:var(--ok)}#status .bad{color:var(--bad)}
+#status ul{margin:4px 0 0;padding-left:18px;color:#fca5a5}
+#status ul code{color:#fecaca}
+/* log */
+.logbar{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.logbar b{margin-right:auto}
+#log{flex:1;overflow:auto;padding:8px 12px 30px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.entry{border-left:3px solid var(--g,#444);background:var(--panel);margin:7px 0;border-radius:0 5px 5px 0;padding:5px 9px}
+.entry.sys{background:none;border-left-color:#444;color:var(--dim);padding:1px 9px;margin:3px 0}
+.entry.dim{opacity:.25}
+.eh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.time{color:var(--dim)}.ctag{background:#232833;border-radius:3px;padding:0 6px;color:#b7c0d0}
+.dir.out{color:#60a5fa}.dir.in{color:#fbbf24}
+.sum{font-weight:600}
+.idchip{color:var(--dim);cursor:pointer;border-bottom:1px dotted var(--dim)}
+.badge{font-size:11px;padding:0 6px;border-radius:9px}.badge.ok{color:var(--ok);border:1px solid #166534}.badge.bad{color:var(--bad);border:1px solid #7f1d1d}.badge.na{color:var(--dim);border:1px solid var(--line)}
+.eh .sp{flex:1}
+.eh button{padding:0 7px;font-size:11px}
+.entry pre{margin:5px 0 0;white-space:pre-wrap;word-break:break-word;line-height:1.45}
+.elist{margin:4px 0 0;padding-left:18px;color:#fca5a5}
+#log.collapse .entry[data-t=evt]:not(.open) pre,#log.collapse .entry[data-t=evt]:not(.open) .elist{display:none}
+#log.collapse .entry[data-t=evt]:not(.open) .eh{cursor:pointer}
+.k{color:#7dd3fc}.s{color:#86efac}.num{color:#fbbf24}.b{color:#f9a8d4}.n{color:#a1a1aa}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="left">
+    <div id="banner"></div>
+    <h2>Connections <button id="addconn" title="add connection">+</button></h2>
+    <div id="conns"></div>
+
+    <h2>Message <button id="reload" title="re-fetch schema files">↻ schemas</button> <span id="schemainfo" class="hint" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="bar">
+      <select id="msgsel"></select>
+      <span><button id="tabform" class="on">Form</button> <button id="tabjson">JSON</button></span>
+    </div>
+    <div id="header"></div>
+    <div id="form"></div>
+    <textarea id="jsonbox" spellcheck="false" hidden></textarea>
+    <div id="status"></div>
+    <div class="bar">
+      <label>Send to <select id="target"></select></label>
+      <button id="send" class="primary" disabled>Send</button>
+      <span id="sendnote" class="hint"></span>
+    </div>
+  </section>
+
+  <section id="right">
+    <div class="logbar">
+      <b>Messages</b>
+      <label><input type="checkbox" id="collapse"> collapse evt</label>
+      <select id="connfilter"></select>
+      <button id="clear">Clear</button>
+    </div>
+    <div id="log"></div>
+  </section>
+</div>
+
+<script type="module">
+/* ====================================================================
+   CONFIG — the only things to maintain by hand
+   ==================================================================== */
+const SCHEMA_FILES = [
+  "envelope.schema.json",
+  "service.schema.json",
+  "stt.schema.json",
+  "tts.schema.json",
+];
+const AJV_URL = "https://esm.sh/ajv@8.17.1/dist/2020";
+const DEFAULT_CONNECTIONS = [
+  { name: "stt", url: "ws://localhost:8765" },
+  { name: "tts", url: "ws://localhost:8766" },
+];
+/* Protocol conventions the page relies on (everything else comes from the schemas):
+   - a client request is a message whose `t` can be "req"
+   - the property named "id" is a correlation id the page generates          */
+const REQUEST_T = "req";
+const ID_FIELD = "id";
+
+/* ====================================================================
+   tiny helpers
+   ==================================================================== */
+const $ = (s, el = document) => el.querySelector(s);
+const jeq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("pt." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("pt." + k, JSON.stringify(v)); } catch {} },
+};
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const newId = () => crypto.randomUUID?.() ?? "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => ((Math.random() * 16) | 0).toString(16));
+const hueOf = s => { let x = 0; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x % 360; };
+
+/* ====================================================================
+   schema layer: load, deref, flatten, catalog, validators
+   ==================================================================== */
+let Ajv = null, ajv = null;
+let docs = {};            // file -> parsed JSON
+let byKey = new Map();    // $id or filename -> file
+let catalog = [];         // every oneOf/anyOf branch of every root schema
+let sendables = [];       // catalog entries that are client requests, one per op
+let supportFiles = [];    // schema files without a oneOf (e.g. the envelope)
+let rootFiles = [];
+
+function resolveRef(ref, fromFile) {
+  const [base, frag = ""] = ref.split("#");
+  let file = fromFile;
+  if (base) { file = byKey.get(base) || byKey.get(base.split("/").pop()); if (!file) return null; }
+  let node = docs[file];
+  if (!node) return null;
+  if (frag) {
+    if (!frag.startsWith("/")) return null;
+    for (const part of frag.slice(1).split("/")) {
+      const key = decodeURIComponent(part).replace(/~1/g, "/").replace(/~0/g, "~");
+      if (node == null || typeof node !== "object" || !(key in node)) return null;
+      node = node[key];
+    }
+  }
+  return { schema: node, file, pointer: frag };
+}
+
+/* Inline every $ref so the rest of the code never sees one. */
+function deref(node, file, stack = []) {
+  if (Array.isArray(node)) return node.map(n => deref(n, file, stack));
+  if (!node || typeof node !== "object") return node;
+  if (typeof node.$ref === "string") {
+    const { $ref, ...rest } = node;
+    const r = resolveRef($ref, file);
+    if (!r) return { ...deref(rest, file, stack), "x-unresolved": $ref };
+    const key = r.file + "#" + r.pointer;
+    if (stack.includes(key)) return { "x-recursive": $ref };
+    const target = deref(r.schema, r.file, [...stack, key]);
+    return Object.keys(rest).length ? { allOf: [target, deref(rest, file, stack)] } : target;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "$defs" || k === "definitions" || k === "$id" || k === "$schema") continue;
+    out[k] = ["const", "enum", "default", "examples"].includes(k) ? v : deref(v, file, stack);
+  }
+  return out;
+}
+
+function mergeInto(a, b) {
+  const r = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    if (!(k in r)) { r[k] = v; continue; }
+    if (k === "properties") {
+      r.properties = { ...r.properties };
+      for (const [p, s] of Object.entries(v)) r.properties[p] = p in r.properties ? { allOf: [r.properties[p], s] } : s;
+    } else if (k === "required") r.required = [...new Set([...r.required, ...v])];
+    else if (k === "enum") r.enum = r.enum.filter(x => v.some(y => jeq(x, y)));
+    else if (["oneOf", "anyOf", "not", "if", "then", "else"].includes(k)) { if (!jeq(r[k], v)) (r["x-residual"] ??= []).push({ [k]: v }); }
+    else r[k] = v;
+  }
+  return r;
+}
+/* Collapse allOf into one schema (best-effort; Ajv remains the authority on validity). */
+function flat(s) {
+  if (!s || typeof s !== "object" || Array.isArray(s) || !s.allOf) return s;
+  const { allOf, ...rest } = s;
+  let out = rest;
+  for (const sub of allOf) out = mergeInto(out, flat(sub) || {});
+  return out;
+}
+function valuesOf(s) {
+  s = flat(s);
+  if (!s || typeof s !== "object") return null;
+  if ("const" in s) return [s.const];
+  if (Array.isArray(s.enum)) return s.enum;
+  return null;
+}
+
+async function loadAjv() {
+  if (Ajv) return;
+  const m = await import(AJV_URL);
+  let A = m.default;
+  if (A && typeof A !== "function" && A.default) A = A.default;
+  if (typeof A !== "function") A = m.Ajv2020;
+  if (typeof A !== "function") throw new Error("Ajv module has no usable export");
+  Ajv = A;
+}
+
+async function loadSchemas() {
+  const errors = [];
+  const fetched = {};
+  await Promise.all(SCHEMA_FILES.map(async f => {
+    try {
+      const r = await fetch(f, { cache: "no-store" });
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      fetched[f] = await r.json();
+    } catch (e) {
+      errors.push(`${f}: ${e.message}` + (location.protocol === "file:" ? "  (open this page through a web server, not file://)" : ""));
+    }
+  }));
+  docs = fetched;
+  byKey = new Map();
+  for (const [f, d] of Object.entries(docs)) { byKey.set(f, f); if (d.$id) byKey.set(d.$id, f); }
+
+  ajv = new Ajv({ strict: false, allErrors: true });
+  for (const [f, d] of Object.entries(docs)) {
+    try { d.$id ? ajv.addSchema(d) : ajv.addSchema(d, f); }
+    catch (e) { errors.push(`${f}: Ajv rejected the schema — ${e.message}`); }
+  }
+
+  rootFiles = []; supportFiles = []; catalog = [];
+  for (const f of SCHEMA_FILES) {
+    const d = docs[f]; if (!d) continue;
+    if (!(d.oneOf || d.anyOf)) { supportFiles.push(f); continue; }
+    rootFiles.push(f);
+    const dd = deref(d, f);
+    (dd.oneOf || dd.anyOf).forEach((branch, index) => {
+      const fb = flat(branch), props = fb.properties || {};
+      catalog.push({ file: f, index, branch, flat: fb, t: valuesOf(props.t), op: valuesOf(props.op) });
+    });
+  }
+  sendables = [];
+  for (const e of catalog) {
+    if (!e.t?.includes(REQUEST_T)) continue;
+    for (const op of e.op || []) sendables.push({ ...e, opName: op, key: `${e.file}|${e.index}|${op}` });
+  }
+  return errors;
+}
+
+const rootValidator = f => { try { return ajv.getSchema(docs[f]?.$id || f); } catch { return null; } };
+const branchValidator = e => { try { return (e._v ??= ajv.compile(e.branch)); } catch { return null; } };
+
+function fmtErrors(errs) {
+  const seen = new Set(), out = [];
+  for (const e of errs || []) {
+    let path = e.instancePath || "", msg = e.message || "invalid";
+    if (e.keyword === "required") { path += "/" + e.params.missingProperty; msg = "is required"; }
+    else if (e.keyword === "additionalProperties") { path += "/" + e.params.additionalProperty; msg = "is not allowed here (additionalProperties: false)"; }
+    else if (e.keyword === "enum") msg += ": " + e.params.allowedValues.map(v => JSON.stringify(v)).join(", ");
+    else if (e.keyword === "const") msg += ": " + JSON.stringify(e.params.allowedValue);
+    const k = path + "|" + msg;
+    if (!seen.has(k)) { seen.add(k); out.push({ path: path || "(message)", message: msg }); }
+  }
+  return out;
+}
+
+/* Validate any message (used for everything that appears in the log). */
+function checkMessage(msg) {
+  if (!ajv) return { ok: null, errors: [] };
+  if (!msg || typeof msg !== "object" || Array.isArray(msg)) return { ok: false, errors: [{ path: "(message)", message: "not a JSON object" }] };
+  for (const f of rootFiles) { const v = rootValidator(f); if (v && v(msg)) return { ok: true, errors: [] }; }
+  const cands = catalog.filter(e => (!e.t || e.t.includes(msg.t)) && (!e.op || e.op.includes(msg.op)));
+  for (const e of cands) { const v = branchValidator(e); if (v && !v(msg)) return { ok: false, errors: fmtErrors(v.errors) }; }
+  for (const f of supportFiles) { const v = rootValidator(f); if (v && !v(msg)) return { ok: false, errors: fmtErrors(v.errors) }; }
+  return { ok: false, errors: [{ path: "(message)", message: `no schema defines t=${JSON.stringify(msg.t)} op=${JSON.stringify(msg.op)}` }] };
+}
+
+/* ====================================================================
+   form generator (schema -> editable controls)
+   The form only edits `state.msg`; Ajv decides validity.
+   ==================================================================== */
+const state = { entry: null, msg: null, fixed: new Set(), drafts: new Map(), tab: "form", jsonError: null, formStale: false, validity: { ok: false, errors: [] } };
+const choiceMem = new Map();
+
+function initialFor(raw) {
+  const s = flat(raw) || {};
+  if (typeof s !== "object") return undefined;
+  if ("default" in s) return structuredClone(s.default);
+  if ("const" in s) return s.const;
+  const t = [].concat(s.type ?? (s.properties ? "object" : s.items ? "array" : []))[0];
+  switch (t) {
+    case "object": { const o = {}; for (const k of s.required || []) { const v = initialFor(s.properties?.[k]); if (v !== undefined) o[k] = v; } return o; }
+    case "array": return [];
+    case "string": return "";
+    case "boolean": return undefined;
+    case "null": return null;
+    default: return undefined;
+  }
+}
+const isComplex = s => { const t = [].concat(s.type ?? []); return t.includes("object") || t.includes("array") || !!s.properties || !!s.items || !!(s.oneOf || s.anyOf); };
+
+function hint(s) {
+  const p = [], t = [].concat(s.type ?? []).filter(x => x !== "object");
+  if (t.length && !("const" in s) && !s.enum) p.push(t.join("|"));
+  if (s.minimum != null) p.push("≥ " + s.minimum);
+  if (s.exclusiveMinimum != null) p.push("> " + s.exclusiveMinimum);
+  if (s.maximum != null) p.push("≤ " + s.maximum);
+  if (s.exclusiveMaximum != null) p.push("< " + s.exclusiveMaximum);
+  if (s.minLength != null) p.push("min length " + s.minLength);
+  if (s.maxLength != null) p.push("max length " + s.maxLength);
+  if (s.minItems != null) p.push("min items " + s.minItems);
+  if (s.maxItems != null) p.push("max items " + s.maxItems);
+  if (s.pattern) p.push("/" + s.pattern + "/");
+  if (s.description) p.push(s.description);
+  return p.join(" · ");
+}
+
+function renderField(label, raw, ctx, o) {
+  const s = flat(raw) || {};
+  const el = h("div", { class: "field", "data-path": o.path });
+  const head = h("div", { class: "fhead" }, h("span", { class: "lbl" }, s.title || label, o.required ? h("span", { class: "req" }, " *") : null), h("span", { class: "hint" }, hint(s)));
+  const ctl = h("div", { class: "ctl" });
+  el.append(head, ctl, h("div", { class: "errs" }));
+  if (o.optionalBlock) {
+    const present = ctx.get() !== undefined;
+    const cb = h("input", { type: "checkbox", title: "include this optional property" });
+    cb.checked = present;
+    cb.onchange = () => { ctx.set(cb.checked ? (initialFor(s) ?? {}) : undefined); redraw(); };
+    head.prepend(cb);
+    if (present) ctl.append(renderValue(s, ctx, o));
+  } else ctl.append(renderValue(s, ctx, o));
+  return el;
+}
+
+function renderValue(raw, ctx, o) {
+  const s = flat(raw);
+  if (!s || typeof s !== "object") return fallbackJson(ctx);
+  if ("const" in s) { if (!jeq(ctx.get(), s.const)) ctx.set(s.const, true); return h("code", { class: "const" }, JSON.stringify(s.const)); }
+  if (Array.isArray(s.enum)) return renderEnum(s, ctx, o);
+  if (s.oneOf || s.anyOf) return renderChoice(s, ctx, o);
+  const types = [].concat(s.type ?? []);
+  if (types.length > 1) return renderUnion(s, types, ctx, o);
+  const t = types[0] ?? (s.properties ? "object" : s.items ? "array" : null);
+  switch (t) {
+    case "object": return renderObject(s, ctx, o);
+    case "array": return renderArray(s, ctx, o);
+    case "string": return renderString(s, ctx, o);
+    case "integer": case "number": return renderNumber(s, t, ctx);
+    case "boolean": return renderBool(ctx);
+    case "null": if (ctx.get() !== null) ctx.set(null, true); return h("code", { class: "const" }, "null");
+    default: return fallbackJson(ctx);
+  }
+}
+
+function renderObject(s, ctx, o, skip = new Set()) {
+  const box = h("div", { class: o.path === "" ? "" : "obj" });
+  const props = s.properties || {}, req = new Set(s.required || []);
+  const get = () => { let v = ctx.get(); if (!v || typeof v !== "object" || Array.isArray(v)) { v = {}; ctx.set(v, true); } return v; };
+  const keys = Object.keys(props).filter(k => !skip.has(k));
+  if (!keys.length && !skip.size) box.append(h("div", { class: "hint" }, "(no fields)"));
+  for (const k of keys) {
+    const ps = flat(props[k]);
+    const child = { get: () => get()[k], set: (v, q) => { const ob = get(); if (v === undefined) delete ob[k]; else ob[k] = v; if (!q) changed(); } };
+    const isReq = req.has(k);
+    box.append(renderField(k, ps, child, { path: o.path + "/" + k, required: isReq, optionalBlock: !isReq && !!ps && typeof ps === "object" && isComplex(ps) }));
+  }
+  return box;
+}
+
+function renderArray(s, ctx, o) {
+  const box = h("div", { class: "obj" });
+  const arr = () => { let v = ctx.get(); if (!Array.isArray(v)) { v = []; ctx.set(v, true); } return v; };
+  const items = s.items;
+  if (!items || typeof items !== "object" || Array.isArray(items) || s.prefixItems) return fallbackJson(ctx);
+  arr().forEach((_, i) => {
+    const child = { get: () => arr()[i], set: (v, q) => { arr()[i] = v; if (!q) changed(); } };
+    const f = renderField("[" + i + "]", items, child, { path: o.path + "/" + i, required: true });
+    box.append(h("div", { class: "row2" }, f, h("button", { title: "remove", onclick: () => { arr().splice(i, 1); redraw(); } }, "×")));
+  });
+  box.append(h("button", { onclick: () => { arr().push(initialFor(items) ?? ""); redraw(); } }, "+ add item"));
+  return box;
+}
+
+function renderString(s, ctx, o) {
+  const i = s.maxLength > 300 ? h("textarea", {}) : h("input", { type: "text", spellcheck: "false" });
+  const v = ctx.get(); i.value = typeof v === "string" ? v : "";
+  i.oninput = () => { let x = i.value; if (x === "" && !o.required) x = undefined; ctx.set(x); };
+  return i;
+}
+function renderNumber(s, t, ctx) {
+  const i = h("input", { type: "number", step: t === "integer" ? "1" : "any" });
+  if (s.minimum != null) i.min = s.minimum;
+  if (s.maximum != null) i.max = s.maximum;
+  const v = ctx.get(); i.value = typeof v === "number" ? v : "";
+  i.oninput = () => ctx.set(i.value === "" ? undefined : Number(i.value));
+  return i;
+}
+function selectOf(values, current, onpick) {
+  const sel = h("select", {}, h("option", { value: "" }, "— choose —"), values.map((v, i) => h("option", { value: String(i) }, typeof v === "string" ? v : JSON.stringify(v))));
+  const idx = current === undefined ? -1 : values.findIndex(x => jeq(x, current));
+  sel.value = idx >= 0 ? String(idx) : "";
+  sel.onchange = () => onpick(sel.value === "" ? undefined : values[+sel.value]);
+  return sel;
+}
+const renderEnum = (s, ctx) => selectOf(s.enum, ctx.get(), v => ctx.set(v));
+const renderBool = ctx => selectOf([true, false], ctx.get(), v => ctx.set(v));
+
+function typeOfValue(v, types) {
+  if (v === null) return "null";
+  if (typeof v === "string") return "string";
+  if (typeof v === "boolean") return "boolean";
+  if (typeof v === "number") return Number.isInteger(v) && types.includes("integer") ? "integer" : "number";
+  if (Array.isArray(v)) return "array";
+  if (v && typeof v === "object") return "object";
+  return types[0];
+}
+function renderUnion(s, types, ctx, o) {
+  const cur = typeOfValue(ctx.get(), types);
+  const sel = h("select", { style: "width:auto;margin-bottom:4px" }, types.map(t => h("option", { value: t }, t)));
+  sel.value = types.includes(cur) ? cur : types[0];
+  sel.onchange = () => { const ns = { ...s, type: sel.value }; ctx.set(sel.value === "null" ? null : initialFor(ns)); redraw(); };
+  const inner = renderValue({ ...s, type: sel.value }, ctx, o);
+  return h("div", {}, sel, inner);
+}
+const matches = (schema, val) => { try { return ajv.validate(schema, val) === true; } catch { return false; } };
+function renderChoice(s, ctx, o) {
+  const key = s.oneOf ? "oneOf" : "anyOf";
+  const { [key]: alts, ...base } = s;
+  const merged = alts.map(a => flat({ allOf: [base, flat(a)] }));
+  const mk = state.entry.key + o.path;
+  let idx = choiceMem.get(mk);
+  if (idx == null || idx >= alts.length) { idx = Math.max(0, merged.findIndex(m => matches(m, ctx.get()))); choiceMem.set(mk, idx); }
+  const label = (a, i) => a.title || (a.type && !a.required ? [].concat(a.type).join("|") : a.required ? "requires: " + a.required.join(", ") : a.not ? "without those fields" : "option " + (i + 1));
+  const sel = h("select", { style: "width:auto;margin-bottom:4px" }, alts.map((a, i) => h("option", { value: i }, label(flat(a), i))));
+  sel.value = String(idx);
+  sel.onchange = () => { choiceMem.set(mk, +sel.value); ctx.set(initialFor(merged[+sel.value])); redraw(); };
+  return h("div", {}, sel, renderValue(merged[idx], ctx, o));
+}
+function fallbackJson(ctx) {
+  const t = h("textarea", { spellcheck: "false", placeholder: "JSON value (no form control for this schema shape)" });
+  const v = ctx.get(); t.value = v === undefined ? "" : JSON.stringify(v, null, 2);
+  t.oninput = () => { try { const x = t.value.trim() === "" ? undefined : JSON.parse(t.value); t.classList.remove("bad"); ctx.set(x); } catch { t.classList.add("bad"); } };
+  return t;
+}
+
+/* ====================================================================
+   message editor state + validation display
+   ==================================================================== */
+function makeInitialMessage(e) {
+  const msg = {}, props = e.flat.properties || {}, req = e.flat.required || [];
+  for (const [k, ps] of Object.entries(props)) {
+    const vals = valuesOf(ps);
+    if (k === "op") msg.op = e.opName;
+    else if (vals && vals.length === 1) msg[k] = vals[0];
+    else if (k === ID_FIELD) msg[k] = newId();
+    else if (req.includes(k)) { const v = initialFor(ps); if (v !== undefined) msg[k] = v; }
+  }
+  return msg;
+}
+function fixedKeysOf(e) {
+  const f = new Set();
+  for (const [k, ps] of Object.entries(e.flat.properties || {})) { const v = valuesOf(ps); if (k === "op" || (v && v.length === 1)) f.add(k); }
+  f.delete(ID_FIELD);
+  return f;
+}
+
+function selectEntry(e) {
+  if (state.entry) state.drafts.set(state.entry.key, state.msg);
+  state.entry = e;
+  state.msg = state.drafts.get(e.key) || makeInitialMessage(e);
+  state.fixed = fixedKeysOf(e);
+  state.jsonError = null;
+  store.set("op", e.key);
+  drawAll();
+}
+
+function drawHeader() {
+  const box = $("#header"); box.replaceChildren();
+  for (const k of state.fixed) box.append(h("code", { class: "chip" }, `${k}: ${JSON.stringify(state.msg[k])}`));
+  if (ID_FIELD in (state.entry.flat.properties || {})) {
+    const i = h("input", { class: "idin", spellcheck: "false" });
+    i.value = state.msg[ID_FIELD] ?? "";
+    i.oninput = () => { state.msg[ID_FIELD] = i.value; changed(); };
+    const b = h("button", { title: "generate a new id", onclick: () => { state.msg[ID_FIELD] = newId(); i.value = state.msg[ID_FIELD]; changed(); } }, "↻");
+    box.append(h("div", { class: "field idf", "data-path": "/" + ID_FIELD }, h("span", { class: "lbl" }, ID_FIELD), i, b, h("div", { class: "errs" })));
+  }
+}
+function drawForm() {
+  const form = $("#form"); form.replaceChildren();
+  const e = state.entry;
+  const root = { get: () => state.msg, set: v => { state.msg = v; } };
+  form.append(renderObject(e.flat, root, { path: "" }, new Set([...state.fixed, ID_FIELD])));
+}
+function drawAll() { drawHeader(); drawForm(); syncJson(true); validateNow(); }
+function redraw() { drawForm(); syncJson(); validateNow(); }
+function changed() { syncJson(); validateNow(); }
+function syncJson(force) {
+  const box = $("#jsonbox");
+  if (force || document.activeElement !== box) { box.value = JSON.stringify(state.msg, null, 2); box.classList.remove("bad"); }
+}
+
+function validateNow() {
+  const e = state.entry; if (!e) return;
+  let res;
+  if (state.jsonError) res = { ok: false, errors: [{ path: "(json)", message: state.jsonError }] };
+  else {
+    const rv = rootValidator(e.file);
+    if (rv && rv(state.msg)) res = { ok: true, errors: [] };
+    else {
+      const bv = branchValidator(e);
+      const errs = bv && !bv(state.msg) ? bv.errors : rv?.errors;
+      res = { ok: false, errors: fmtErrors(errs) };
+    }
+  }
+  state.validity = res;
+  for (const el of document.querySelectorAll("#left .field.err")) el.classList.remove("err");
+  for (const el of document.querySelectorAll("#left .errs")) el.replaceChildren();
+  for (const er of res.errors) {
+    let p = er.path, el = null;
+    while (p && p.startsWith("/")) {
+      el = $(`#left [data-path="${CSS.escape(p)}"]`);
+      if (el) break;
+      p = p.slice(0, p.lastIndexOf("/"));
+    }
+    if (el) { el.classList.add("err"); $(":scope > .errs", el)?.append(h("div", { class: "errmsg" }, er.message)); }
+  }
+  const st = $("#status"); st.replaceChildren();
+  if (res.ok) st.append(h("span", { class: "ok" }, "✓ valid — matches the schema"));
+  else st.append(h("span", { class: "bad" }, `✗ ${res.errors.length} problem${res.errors.length === 1 ? "" : "s"}`), h("ul", {}, res.errors.map(er => h("li", {}, h("code", {}, er.path), " ", er.message))));
+  updateSendUI();
+}
+
+/* ====================================================================
+   connections (auto-reconnect, never gives up)
+   ==================================================================== */
+let connSeq = 0;
+const conns = [];
+class Conn {
+  constructor(cfg) { this.id = ++connSeq; this.name = cfg.name; this.url = cfg.url; this.enabled = cfg.enabled !== false; this.state = "off"; this.attempt = 0; this.ws = null; this.timer = null; this.quiet = false; }
+  setState(s) {
+    this.state = s;
+    if (this.dot) { this.dot.className = "dot " + s; this.dot.title = s; }
+    if (this.btn) this.btn.textContent = this.enabled ? "Disconnect" : "Connect";
+    updateTargets(); updateSendUI();
+  }
+  start() { this.enabled = true; this.quiet = false; this.attempt = 0; this.open(); saveConns(); }
+  stop() { this.enabled = false; clearTimeout(this.timer); const w = this.ws; this.ws = null; try { w?.close(1000); } catch {} this.setState("off"); logSys(this, "disconnected (manual)"); saveConns(); }
+  open() {
+    clearTimeout(this.timer);
+    let ws;
+    try { ws = new WebSocket(this.url); }
+    catch (e) { if (!this.quiet) logSys(this, `cannot connect: ${e.message}`); this.quiet = true; this.setState("retry"); this.schedule(); return; }
+    this.ws = ws; this.setState("connecting");
+    ws.onopen = () => { if (this.ws !== ws) return; this.attempt = 0; this.quiet = false; this.setState("open"); logSys(this, `connected to ${this.url}`); };
+    ws.onmessage = ev => { if (this.ws === ws) onIncoming(this, ev.data); };
+    ws.onclose = ev => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (!this.quiet) logSys(this, `connection ${this.state === "open" ? "closed" : "failed"} (code ${ev.code}${ev.reason ? ", " + ev.reason : ""}) — retrying automatically`);
+      this.quiet = true;
+      if (this.enabled) { this.setState("retry"); this.schedule(); } else this.setState("off");
+    };
+  }
+  schedule() {
+    if (!this.enabled) return;
+    const d = Math.min(5000, 500 * 1.6 ** this.attempt++);
+    this.timer = setTimeout(() => this.enabled && this.open(), d);
+  }
+  retryNow() { if (this.enabled && this.state === "retry") { clearTimeout(this.timer); this.open(); } }
+}
+const saveConns = () => store.set("conns", conns.map(c => ({ name: c.name, url: c.url, enabled: c.enabled })));
+window.addEventListener("online", () => conns.forEach(c => c.retryNow()));
+
+function buildConnRow(c) {
+  c.dot = h("span", { class: "dot off" });
+  const nm = h("input", { class: "nm", value: c.name, title: "label shown in the log" });
+  const url = h("input", { class: "url", value: c.url, spellcheck: "false" });
+  nm.oninput = () => { c.name = nm.value; saveConns(); updateTargets(); updateFilter(); };
+  url.onchange = () => { c.url = url.value.trim(); saveConns(); if (c.enabled) { const w = c.ws; c.ws = null; try { w?.close(); } catch {} clearTimeout(c.timer); c.attempt = 0; c.quiet = false; c.open(); } };
+  c.btn = h("button", { onclick: () => (c.enabled ? c.stop() : c.start()) }, c.enabled ? "Disconnect" : "Connect");
+  const rm = h("button", { title: "remove connection", onclick: () => { c.enabled = false; clearTimeout(c.timer); try { c.ws?.close(); } catch {} c.ws = null; conns.splice(conns.indexOf(c), 1); c.row.remove(); saveConns(); updateTargets(); updateFilter(); } }, "×");
+  c.row = h("div", { class: "conn" }, c.dot, nm, url, c.btn, rm);
+  $("#conns").append(c.row);
+}
+function addConn(cfg) {
+  const c = new Conn(cfg); conns.push(c); buildConnRow(c); updateTargets(); updateFilter(); saveConns();
+  if (c.enabled) c.open();
+}
+function updateTargets() {
+  const sel = $("#target"); if (!sel) return;
+  const want = store.get("target", null);
+  const cur = sel.value || (want != null ? String(want) : "");
+  const wantIds = conns.map(c => String(c.id)).join(",");
+  if (sel.dataset.ids !== wantIds || [...sel.options].some((o, i) => !conns[i] || o.dataset.name !== conns[i].name)) {
+    sel.replaceChildren(...conns.map(c => { const o = h("option", { value: c.id }); o.dataset.name = c.name; return o; }));
+    sel.dataset.ids = wantIds;
+    const byName = conns.find(c => c.name === want);
+    sel.value = conns.some(c => String(c.id) === cur) ? cur : String((byName || conns[0])?.id ?? "");
+  }
+  conns.forEach((c, i) => { if (sel.options[i]) sel.options[i].textContent = `${c.name} — ${c.state}`; });
+}
+function updateFilter() {
+  const sel = $("#connfilter"), cur = sel.value;
+  sel.replaceChildren(h("option", { value: "" }, "all connections"), ...conns.map(c => h("option", { value: c.name }, c.name)));
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : "";
+  applyFilter();
+}
+const selectedConn = () => conns.find(c => String(c.id) === $("#target").value);
+
+function updateSendUI() {
+  const btn = $("#send"), note = $("#sendnote"); if (!btn) return;
+  const c = selectedConn(), v = state.validity;
+  let why = "";
+  if (!state.entry) why = "no message selected";
+  else if (!c) why = "no connection";
+  else if (c.state !== "open") why = `${c.name} is ${c.state}`;
+  else if (!v.ok) why = "fix the problems above";
+  btn.disabled = !!why;
+  note.textContent = why;
+}
+
+function doSend() {
+  const c = selectedConn();
+  if (!c || c.state !== "open" || !c.ws || !state.validity.ok) return;
+  const text = JSON.stringify(state.msg);
+  c.ws.send(text);
+  addLog({ dir: "out", conn: c.name, raw: text, msg: JSON.parse(text), check: { ok: true, errors: [] } });
+  if (ID_FIELD in (state.entry.flat.properties || {})) { state.msg[ID_FIELD] = newId(); drawHeader(); syncJson(true); validateNow(); }
+}
+
+/* ====================================================================
+   log (right half)
+   ==================================================================== */
+const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function highlight(text) {
+  return esc(text).replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+    (m, str, colon, bool) => str ? (colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`)
+      : bool ? `<span class="b">${m}</span>` : m === "null" ? `<span class="n">${m}</span>` : `<span class="num">${m}</span>`);
+}
+const ts = d => d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0");
+
+function addLog(e) {
+  const log = $("#log");
+  const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 50;
+  const time = ts(new Date());
+  let el;
+  if (e.dir === "sys") {
+    el = h("div", { class: "entry sys", "data-conn": e.conn }, `${time} [${e.conn}] ${e.text}`);
+  } else {
+    const m = e.msg, id = m && typeof m === "object" ? m.id : undefined;
+    const c = e.check || { ok: null, errors: [] };
+    const badge = c.ok === true ? h("span", { class: "badge ok" }, "✓ valid") : c.ok === false ? h("span", { class: "badge bad" }, `✗ ${c.errors.length} error${c.errors.length === 1 ? "" : "s"}`) : h("span", { class: "badge na" }, "not validated");
+    const copy = h("button", { title: "copy JSON", onclick: ev => { ev.stopPropagation(); navigator.clipboard?.writeText(e.msg !== undefined ? JSON.stringify(e.msg, null, 2) : e.raw); } }, "copy");
+    const sum = m && typeof m === "object" ? `${m.t ?? "?"} ${m.op ?? ""}` : "(not JSON)";
+    const head = h("div", { class: "eh", onclick: () => el.classList.toggle("open") },
+      h("span", { class: "time" }, time), h("span", { class: "ctag" }, e.conn),
+      h("span", { class: "dir " + e.dir }, e.dir === "out" ? "→ sent" : "← received"), h("span", { class: "sum" }, sum),
+      id ? h("span", { class: "idchip", title: "click to focus this id", onclick: ev => { ev.stopPropagation(); focusId(String(id)); } }, "#" + String(id).slice(0, 8)) : null,
+      badge, h("span", { class: "sp" }), copy);
+    const pre = h("pre", {}); pre.innerHTML = m !== undefined ? highlight(JSON.stringify(m, null, 2)) : esc(e.raw);
+    el = h("div", { class: "entry " + e.dir, "data-conn": e.conn, "data-t": m?.t ?? "", "data-id": id ?? "" }, head,
+      c.ok === false ? h("ul", { class: "elist" }, c.errors.map(x => h("li", {}, x.path + " — " + x.message))) : null, pre);
+    if (id) el.style.setProperty("--g", `hsl(${hueOf(id)} 60% 55%)`);
+  }
+  log.append(el);
+  while (log.children.length > 3000) log.firstChild.remove();
+  applyFilter(el);
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+const logSys = (c, text) => addLog({ dir: "sys", conn: c.name, text });
+let focusedId = null;
+function focusId(id) {
+  focusedId = focusedId === id ? null : id;
+  for (const el of $("#log").children) el.classList.toggle("dim", !!focusedId && el.dataset.id !== focusedId && !el.classList.contains("sys"));
+}
+function applyFilter(one) {
+  const f = $("#connfilter").value;
+  for (const el of one ? [one] : $("#log").children) el.hidden = !!f && el.dataset.conn !== f;
+}
+
+let readyResolve; const ready = new Promise(r => (readyResolve = r));
+async function onIncoming(c, data) {
+  await ready;
+  if (typeof data !== "string") { logSys(c, "received a binary frame (ignored)"); return; }
+  let msg;
+  try { msg = JSON.parse(data); } catch { addLog({ dir: "in", conn: c.name, raw: data, msg: undefined, check: { ok: false, errors: [{ path: "(message)", message: "not valid JSON" }] } }); return; }
+  addLog({ dir: "in", conn: c.name, raw: data, msg, check: checkMessage(msg) });
+}
+
+/* ====================================================================
+   boot
+   ==================================================================== */
+function drawPicker() {
+  const sel = $("#msgsel"); sel.replaceChildren();
+  const groups = new Map();
+  sendables.forEach((e, i) => { if (!groups.has(e.file)) groups.set(e.file, h("optgroup", { label: e.file })); groups.get(e.file).append(h("option", { value: i }, e.opName)); });
+  sel.append(...groups.values());
+}
+async function loadAll() {
+  const banner = $("#banner"); banner.replaceChildren();
+  const fail = m => banner.append(h("div", { class: "msg" }, m));
+  try { await loadAjv(); } catch (e) { fail(`Could not load Ajv from ${AJV_URL}\n${e.message}`); readyResolve(); return; }
+  const errors = await loadSchemas();
+  readyResolve();
+  errors.forEach(fail);
+  const prevKey = state.entry?.key ?? store.get("op", null);
+  state.entry = null; state.drafts.clear(); choiceMem.clear();
+  drawPicker();
+  $("#schemainfo").textContent = `${Object.keys(docs).length}/${SCHEMA_FILES.length} files · ${sendables.length} request operations`;
+  if (!sendables.length) { $("#header").replaceChildren(); $("#form").replaceChildren(h("div", { class: "hint" }, "No request messages found in the schemas.")); $("#status").replaceChildren(); updateSendUI(); return; }
+  const idx = Math.max(0, sendables.findIndex(e => e.key === prevKey));
+  $("#msgsel").value = String(idx);
+  selectEntry(sendables[idx]);
+}
+
+function setTab(t) {
+  state.tab = t;
+  $("#tabform").classList.toggle("on", t === "form"); $("#tabjson").classList.toggle("on", t === "json");
+  $("#form").hidden = $("#header").hidden = t !== "form"; $("#jsonbox").hidden = t !== "json";
+  if (t === "form" && state.formStale) { state.formStale = false; choiceMem.clear(); drawHeader(); drawForm(); }
+}
+
+function init() {
+  const saved = store.get("conns", null) || DEFAULT_CONNECTIONS;
+  saved.forEach(addConn);
+  $("#addconn").onclick = () => addConn({ name: "svc" + (conns.length + 1), url: "ws://localhost:8000" });
+  $("#msgsel").onchange = () => selectEntry(sendables[+$("#msgsel").value]);
+  $("#tabform").onclick = () => setTab("form");
+  $("#tabjson").onclick = () => setTab("json");
+  $("#target").onchange = () => { const c = selectedConn(); if (c) store.set("target", c.name); updateSendUI(); };
+  $("#send").onclick = doSend;
+  $("#reload").onclick = () => loadAll();
+  $("#clear").onclick = () => { $("#log").replaceChildren(); focusedId = null; };
+  $("#collapse").onchange = e => $("#log").classList.toggle("collapse", e.target.checked);
+  $("#connfilter").onchange = () => applyFilter();
+  $("#jsonbox").oninput = e => {
+    try {
+      const v = JSON.parse(e.target.value);
+      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("top level must be a JSON object");
+      state.msg = v; state.jsonError = null; state.formStale = true; e.target.classList.remove("bad");
+    } catch (err) { state.jsonError = "invalid JSON: " + err.message; e.target.classList.add("bad"); }
+    validateNow();
+  };
+  window.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !$("#send").disabled) doSend(); });
+  loadAll();
+}
+init();
+</script>
+</body>
+</html>
