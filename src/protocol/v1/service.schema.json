@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "service.schema.json",
+  "title": "Becker Bright v1 shared service messages",
+  "$defs": {
+    "empty": { "type": "object", "maxProperties": 0 },
+    "error": {
+      "type": "object",
+      "required": ["code", "msg", "retry"],
+      "properties": {
+        "code": {
+          "enum": ["INVALID_MESSAGE", "UNSUPPORTED_VERSION", "UNKNOWN_OPERATION", "BUSY", "INPUT_NOT_FOUND", "OUTPUT_NOT_ALLOWED", "PROCESSING_FAILED"]
+        },
+        "msg": { "type": "string", "minLength": 1 },
+        "retry": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "object",
+      "required": ["service", "instance", "state", "ops", "active"],
+      "properties": {
+        "service": { "enum": ["stt", "tts"] },
+        "instance": { "type": "string", "minLength": 1 },
+        "state": { "enum": ["loading", "ready", "busy", "error"] },
+        "ops": {
+          "type": "array",
+          "items": { "enum": ["stt.transcribe", "tts.generate"] },
+          "uniqueItems": true
+        },
+        "active": { "type": ["string", "null"], "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "allOf": [
+        { "$ref": "envelope.schema.json" },
+        { "properties": { "t": { "const": "req" }, "op": { "const": "service.status" }, "d": { "$ref": "#/$defs/empty" } } }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "envelope.schema.json" },
+        { "properties": { "t": { "const": "res" }, "op": { "const": "service.status" }, "d": { "$ref": "#/$defs/status" } } }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "envelope.schema.json" },
+        { "properties": { "t": { "const": "ack" }, "op": { "enum": ["stt.transcribe", "tts.generate"] }, "d": { "$ref": "#/$defs/empty" } } }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "envelope.schema.json" },
+        { "properties": { "t": { "const": "err" }, "d": { "$ref": "#/$defs/error" } } }
+      ]
+    }
+  ]
+}

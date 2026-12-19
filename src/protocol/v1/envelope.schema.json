@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "envelope.schema.json",
+  "title": "Becker Bright v1 message envelope",
+  "type": "object",
+  "required": ["v", "id", "t", "op", "d"],
+  "properties": {
+    "v": { "const": 1 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "t": { "enum": ["req", "ack", "evt", "res", "err"] },
+    "op": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*)+$"
+    },
+    "d": { "type": "object" }
+  },
+  "additionalProperties": false
+}
