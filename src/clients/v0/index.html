@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Becker Bright — manual testing</title><script src="/client.js" defer></script></head>
+<body>
+<header id="app-header">
+<h1>Becker Bright</h1>
+<p id="connection">Connecting…</p>
+<p id="notice" role="status"></p>
+<button id="refresh">Refresh saved state</button> <button id="status">Check Python services</button>
+</header>
+<div id="layout">
+<main id="steps" aria-label="Processing steps">
+
+<details class="step" id="step-open" open>
+<summary><span class="step-check" role="img" aria-label="Not complete">○</span> 1. Open a title</summary>
+<div class="step-body">
+<p><label>Movie path <input id="input" size="70" placeholder="C:/Movies/test-clip.mkv"></label></p>
+<p><label>Workspace <input id="work" size="70" value="work/test-title"></label></p>
+<p><label>Audio track (zero-based) <input id="track" type="number" min="0" value="0"></label></p>
+<button id="open">Open / create workspace</button>
+<p>Use the same workspace to reopen saved work. To use another movie or audio track, choose a new workspace.</p>
+<pre id="title"></pre>
+</div></details>
+
+<details class="step" id="step-plan">
+<summary><span class="step-check" role="img" aria-label="Not complete">○</span> 2. Prepare and plan</summary>
+<div class="step-body">
+<button data-op="title.extract">Extract audio</button>
+<button data-op="title.transcribe">Transcribe extracted dialogue</button>
+<p><label>Existing transcript path <input id="transcript-path" size="60"></label> <button id="import-transcript">Import transcript instead</button></p>
+<p><label><input id="ai" type="checkbox" checked>Use AI to refine wording</label> <label><input id="topics" type="checkbox" checked>Detect topics</label> <button id="plan">Plan edits</button></p>
+</div></details>
+
+<details class="step" id="step-reference">
+<summary><span class="step-check" role="img" aria-label="Not complete">○</span> 3. Transcript and references</summary>
+<div class="step-body">
+<p>Check lines spoken by the same actor to build a reference. Text or timing corrections preserve the original transcription; affected edits need review again.</p>
+<p><button id="previous">Previous lines</button> <span id="page"></span> <button id="next">Next lines</button></p>
+<div id="transcript"></div>
+<p id="selected"></p>
+<p><label>Reference name <input id="reference-name" placeholder="Actor / delivery"></label> <button id="build-reference">Build reference from checked lines</button></p>
+<p><label>Or reference ranges (JSON, seconds)<br><textarea id="ranges" rows="3" cols="70">[{"start": 12.5, "end": 15.2}]</textarea></label> <button id="build-ranges">Build reference from ranges</button></p>
+<p><label>Existing voice reference path <input id="reference-path" size="60"></label> <button id="import-reference">Import reference</button></p>
+<div id="references"></div>
+</div></details>
+
+<details class="step" id="step-dub">
+<summary><span class="step-check" role="img" aria-label="Not complete">○</span> 4. Review and dub</summary>
+<div class="step-body">
+<p>Approve or reject each change. For a stale edit, confirm its current start/end before approving. Choose an actor's reference per edit, or use a default below.</p>
+<p><button id="previous-edits">Previous edits</button> <span id="edit-page"></span> <button id="next-edits">Next edits</button></p>
+<div id="edits"></div>
+<p><label>Default reference for dubbing <select id="default-reference"></select></label> <button id="dub">Generate approved dubs</button></p>
+</div></details>
+
+<details class="step" id="step-assemble">
+<summary><span class="step-check" role="img" aria-label="Not complete">○</span> 5. Assemble</summary>
+<div class="step-body">
+<button data-op="title.patch">Patch soundtrack</button> <button data-op="title.assemble">Assemble movie</button>
+<p id="output"></p>
+<h3>Original</h3><video id="original-video" controls preload="none" width="640"></video>
+<h3>Edited output</h3><video id="edited-video" controls preload="none" width="640"></video>
+<p>Playback depends on browser codec support. You can download the output and open it in your usual movie player.</p>
+</div></details>
+</main>
+
+<aside id="console" aria-label="Raw commands and events">
+<h2>Raw commands and events</h2>
+<p>Commands use the shared envelope. A fresh request ID is added when sending the short form below.</p>
+<textarea id="raw" rows="6" cols="90">{"op":"app.status","d":{}}</textarea>
+<button id="send-raw">Send command</button>
+<details id="service-details"><summary>Service status</summary><pre id="services"></pre></details>
+<h3>Events</h3>
+<pre id="events" tabindex="0" aria-label="Command and event log"></pre>
+</aside>
+</div>
+</body></html>

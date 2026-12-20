@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "scripts": {
+    "start": "node src/main/server.js",
+    "start:node": "node src/main/server.js --no-python",
+    "setup:node": "npm --prefix src/main install"
+  }
+}

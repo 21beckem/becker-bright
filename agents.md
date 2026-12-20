@@ -92,11 +92,14 @@ These are wanted eventually. None is built in the first version unless noted in 
 - **Cover art** for each title, similar to Jellyfin.
 - **Other ways to watch**: a custom web streaming service, Roku and similar, without changing the whole backend.
 - **Visual content filtering**, such as cutting scenes.
+- **Manual alternatives to dubbing**: both dialogue muting and cutting video/audio intervals, chosen by the reviewer for each edit. Detailed design and implementation are deferred.
 - **More filter categories** added over time.
 - **Per-viewer filter settings**, so different family members can have different lines.
 - **Approval states and what family members see** (original or clean only, approved or not yet).
 - **A richer reporting flow** that goes beyond the simple marker.
 
 ## Developer Note:
+
+Read [testing-learnings.md](testing-learnings.md) when planning processing, review, or server work. It records the owner's first manual test results and proposed follow-up work; it does not independently approve structural or scope changes.
 
 You are never allowed, under any circumstance, to read, view print, or interact with `.env` in any way! If you need to verify its syntax, ask the user to do it themselves and report back to you. You ***never*** view it!

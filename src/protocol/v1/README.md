@@ -1,6 +1,6 @@
-# Protocol v1 payload proposal
+# Protocol v1
 
-**Status: draft for owner review.** The five-field envelope and shared-schema layout are already approved in `architecture.md`. The payload fields and rules below are proposed decisions. No service or Node implementation uses them yet.
+The five-field envelope and shared-schema layout are approved in `architecture.md` and implemented by Node and both Python services. The shared schemas are authoritative for exact fields and constraints; the overview below describes their purpose. Application commands are documented in the final section.
 
 All messages have `v`, `id`, `t`, `op`, and `d`. `v` is `1`. `id` correlates one request with its replies. `t` is `req`, `ack`, `evt`, `res`, or `err`. `op` names the operation. `d` is its payload. All replies retain the request's `id` and `op`. A processing request receives an `ack` only after validation and acceptance, may receive `evt` messages, and normally ends with exactly one `res` or `err`. A rejected request receives `err` without `ack`.
 
@@ -38,3 +38,34 @@ After a disconnect, Node requests `service.status` and examines saved artifacts 
 3. Are the error codes and retry meaning sufficient for the first implementation? More specific failures can be added to the shared schema with both sides updated together.
 
 Any payload field change should be recorded here and in the shared schemas, then reflected in both languages' message classes, serializers, and validators. Changing the approved envelope or lifecycle rules requires separate owner approval.
+# Node application commands
+
+`app.schema.json` extends the shared schema set for the Node server and its browser/POC clients. The envelope is unchanged. Python services continue validating their existing operations against their original schemas. Application payloads use `ProtocolMessage` and operation-specific data classes in Node; JSON validation happens before messages enter the orchestrator and before they are sent.
+
+Connect to `ws://127.0.0.1:8787/ws`. Every accepted request produces `ack`, optional phase `evt` messages, and one terminal `res` or `err`, retaining its `id` and `op`. Successful application responses use `d: { "result": { ... } }`. Errors keep the common `code`, `msg`, `retry` shape. Use fresh IDs per connection; duplicate IDs close the connection because their outcomes would be ambiguous. Work continues if its client disconnects.
+
+| Operation | Request `d` | Result |
+| --- | --- | --- |
+| `app.status` | `{}` | Active request, speech-service status/ownership, startup recovery error if any. |
+| `title.open` | `work`, optional `input`, optional zero-based `track` | Opens/creates a persisted title; `input` is required for a new workspace. |
+| `title.get` | Optional `transcriptOffset`, `editOffset` (default 0), `limit` (default 30, maximum 100) | Current title metadata, bounded corrected transcript/edit pages, dubs for the edit page, and whether the saved output is current. |
+| `title.extract` | `{}` | Extract selected audio track into new artifacts. |
+| `title.transcribe` | `{}` | Transcribe extracted dialogue; refuses to replace an existing transcript. |
+| `title.import` | `kind` (`transcript` or `reference`), `path` | Validate/copy a transcript or build an imported voice reference. |
+| `title.plan` | Optional booleans `ai`, `topics` (both default true) | Plan contextual edits or table-only suggestions. |
+| `title.correct` | `corrections` array of `segmentId` and changed `text`, `start`, `end`, or `words` | Save separate transcript corrections and flag affected edits/dubs. |
+| `title.reference` | `segmentIds` or `ranges` (exclusively), optional `name` | Build/register a voice reference. |
+| `title.review` | `editId`, `status` (`approved`/`rejected`), optional `replacement`, `start`, `end`, `referenceId` | Save review. Stale approvals require explicit timing. `referenceId: null` clears a per-edit override. |
+| `title.dub` | Optional `referenceId` for the default voice | Generate approved dubs; each edit may override the reference. |
+| `title.patch` | `{}` | Verify dub/edit fingerprints and patch a new soundtrack. |
+| `title.assemble` | `{}` | Verify the patched soundtrack is current and assemble a separate movie. |
+
+Mutations return the same snapshot shape as `title.get`, starting at offset 0. Transcript pages include `totalSegments`, `offset`, and `limit`; edit pages include `totalEdits`, `offset`, and `limit`. Title metadata contains the latest 20 operations plus `totalOperations`; full operation history remains in `title.json`. Complete transcript files and audio/video samples are not embedded in the protocol. The server reserves artifact paths; clients never invent model output paths. Data paths are on the server machine. Media is served separately at `/media?key=source`, `output`, `originalAudio`, `dialogueAudio`, or `patchedAudio`; `key=reference&id=...` and `key=dub&id=EDIT_ID` address registered audio. These routes support byte ranges and `download=1`. They do not accept arbitrary filesystem paths.
+
+Example:
+
+```json
+{"v":1,"id":"open-1","t":"req","op":"title.open","d":{"work":"C:/Movies/test-work","input":"C:/Movies/test.mkv","track":0}}
+```
+
+The first server has one open title and one active mutation/processing request. Additional work receives `BUSY`; status/snapshot requests stay available. This is a manual testing bridge to the approved durable queue design, not an implementation of that queue. No requests are automatically retried after disconnect or restart.

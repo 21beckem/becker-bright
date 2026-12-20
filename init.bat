@@ -53,4 +53,7 @@ if errorlevel 1 (
 if errorlevel 1 exit /b 1
 
 echo TTS environment is ready.
+call npm --prefix "%~dp0src\main" install
+if errorlevel 1 exit /b 1
+echo Node dependencies are ready.
 exit /b 0

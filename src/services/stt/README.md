@@ -1,6 +1,6 @@
 # STT service
 
-Run `init.bat` from the repository root to create `src/services/stt/.venv` if needed and install the Python packages. Run `begin.bat` to start the service. `init.bat` uses `python` by default; set `STT_BASE_PYTHON` to another Python executable before running it if needed. WhisperX currently requires Python 3.10 through 3.13. FFmpeg must be on `PATH` for WhisperX to load audio.
+Run `init.bat` from the repository root to create `src/services/stt/.venv` if needed and install the Python packages and Node dependencies. Run `begin.bat` or `npm start` to start Node and both speech services in one terminal, then open `http://127.0.0.1:8787`. Node supervises the Python subprocesses. For standalone debugging, run `src\services\stt\.venv\Scripts\python.exe src\services\stt\run.py`. `init.bat` uses `python` by default; set `STT_BASE_PYTHON` to another Python executable before running it if needed. WhisperX currently requires Python 3.10 through 3.13. FFmpeg must be on `PATH` for WhisperX to load audio.
 
 `config.json` supplies the host and port. The default is `ws://127.0.0.1:8765`. Node sends full artifact paths in each request. The input file and output directory must already exist. Each request uses a new output path.
 

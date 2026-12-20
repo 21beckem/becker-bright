@@ -1,6 +1,6 @@
 # TTS service
 
-Run `init.bat` from the repository root to initialize both Python environments. It creates `src/services/tts/.venv` and runs `requirements.py` there to install missing or incompatible packages. Run `begin.bat` to start both servers in separate windows. The TTS server listens at `ws://127.0.0.1:8766` by default; `config.json` controls its host and port.
+Run `init.bat` from the repository root to initialize both Python environments and install Node dependencies. It creates `src/services/tts/.venv` and runs `requirements.py` there to install missing or incompatible packages. Run `begin.bat` or `npm start` to start Node and both speech services in one terminal, then open `http://127.0.0.1:8787`. Node supervises the Python subprocesses. For standalone debugging, run `src\services\tts\.venv\Scripts\python.exe src\services\tts\run.py`. The TTS server listens at `ws://127.0.0.1:8766` by default; `config.json` controls its host and port.
 
 The service accepts `service.status` and `tts.generate` using the shared schemas in `src/protocol/v1`. It receives full paths for the voice reference and output audio, including paths on external drives. The reference file and output directory must exist, and the output file must be new. It accepts one generation request at a time; status stays available while the model runs.
 

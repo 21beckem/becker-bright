@@ -21,6 +21,7 @@ async function wavInfo(file) {
 export class AudioPatcher {
   static fromObject() { return new AudioPatcher(); }
   async patch(original, output, dubs) {
+    if (dubs.some(dub => dub.stale)) throw new Error('Stale dubs must be reviewed and regenerated before patching');
     const sorted = [...dubs].sort((a, b) => a.start - b.start);
     for (let i = 1; i < sorted.length; i++) if (sorted[i].start < sorted[i - 1].start + sorted[i - 1].duration) throw new Error('Overlapping dub windows');
     await copyFile(original, output);

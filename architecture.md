@@ -19,6 +19,7 @@ root/
         service.schema.json    shared service operations and payload definitions
         stt.schema.json        STT payload definitions
         tts.schema.json        TTS payload definitions
+        app.schema.json        Node application command payload definitions
     services/
       tts/
         .venv/                 local TTS Python environment (created locally)
@@ -29,7 +30,11 @@ root/
     clients/
       v0/                      simple web-based WebSocket sender/receiver; no CSS
     main/
-      modules/                 JavaScript classes and modules
+      modules/
+        models/                persisted and exchanged data classes
+        services/              independently callable processing classes
+        ...                    configuration, storage, media and transport helpers
+      cli.js                   manual processing commands
       server.js                application entry point
   readme.md
   agents.md
@@ -335,7 +340,27 @@ The intended replaceable stage flow is:
 
 Stages operate on saved title artifacts and data objects so that they can be retried or replaced without restructuring the orchestrator. Visual filtering is deferred. User roles, access control, dashboards, cover art, playback clients, per-viewer settings, richer reporting, and unattended background operation are also deferred.
 
+### Voice reference construction
+
+`VoiceReferenceBuilder` is an importable Node service, also exposed by the `reference` CLI command. It receives source and output paths, an audio track ordinal, and either transcript segment IDs or explicit time ranges. It produces a mono WAV and a `VoiceReference` JSON record of the source, stream, selections, applied boundaries, settings, and duration. The record saves and loads through Storage. Source order is preserved; padding is bounded and overlapping selected intervals are rejected. This service does not identify speakers or make review decisions.
+
+See [the manual commands](src/main/README.md#voice-references) and [testing learnings](testing-learnings.md) for the approved follow-up order. Both dialogue muting and cutting video/audio intervals are wanted eventually as explicit reviewer choices. Detailed removal implementation remains deferred.
+
+### Contextual rewriting and transcript correction
+
+`PhraseReplacer` supplies deterministic detections and candidate wording. `TopicRewriter` receives original dialogue, phrase windows, timing, and configured substitute/lip guidance. It can refine a phrase window or return a whole-line rewrite; `EditPlanner` reconciles these proposals and preserves reviewed edits. Unresolved phrase detections remain explicit warnings. AI response fields are described in the manual commands documentation; the STT/TTS protocol is unchanged.
+
+`TranscriptCorrections` stores validated segment corrections separately from the original transcript, bound to its fingerprint. It saves and loads through Storage and applies its snapshots when the transcript is loaded. Text and boundary changes clear obsolete word alignment unless new words are supplied. `TranscriptCorrector` coordinates correction validation and flags affected saved edits/dubs before committing the correction record. The original transcript and generated media are preserved.
+
+Edits record source-segment fingerprints, and dubs record their producing edit's fingerprint. Corrected source data marks affected edits stale; approved wording and status remain saved but require explicit review of timing before reuse. The manual dub and patch commands reconcile saved source information and reject stale or unverified artifacts. This is stage-level checking; it does not yet provide a job database or automatic regeneration of movie exports.
+
 ## Decisions still to settle
+
+The first manually operated server is implemented using `ApplicationServer`, `Orchestrator`, `ServiceProcessManager`, and the persisted `Title` model. It serves the plain `clients/v0` test page and the shared-envelope WebSocket endpoint. Node starts each Python service with its own executable, checks readiness, maintains model-service connections, and shuts down only children it owns. Existing reachable speech services can be attached instead.
+
+This first server handles one open workspace and one active mutation/processing operation. Title records retain artifact pointers, references, and attempt state; each new attempt gets separate output paths. It restores the last workspace and marks interrupted attempts for review, without automatic retries or automatic adoption of uncertain model results. Durable JobQueue/JobTitleRequest/JobItem scheduling remains a later implementation step, preserving their approved responsibilities above. The server allocates artifacts and calls stage classes directly; it does not shell out to the manual CLI.
+
+Application commands and payloads are documented in `src/protocol/v1/app.schema.json` and its README. The envelope and the Python operation contracts are unchanged. The server also checks soundtrack/output fingerprints so that changed edits cannot silently reuse an earlier assembled soundtrack.
 
 The architecture establishes responsibilities and boundaries; it does not yet define every MVP behavior. Before implementing the affected parts, settle:
 

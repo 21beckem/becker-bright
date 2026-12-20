@@ -30,6 +30,7 @@ export class PhraseReplacer {
         if (spans.length && start <= spans.at(-1).end) { spans.at(-1).end = Math.max(spans.at(-1).end, end); spans.at(-1).hits.push(hit); }
         else spans.push({ start, end, hits: [hit] });
       }
+      if (!words.every(word => Number.isFinite(word.start) && Number.isFinite(word.end))) spans.splice(0, spans.length, { start: 0, end: words.length, hits });
       for (const span of spans) {
         const selected = words.slice(span.start, span.end);
         const timed = selected.every(item => Number.isFinite(item.start) && Number.isFinite(item.end));

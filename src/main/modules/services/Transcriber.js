@@ -1,16 +1,22 @@
-import { readFile } from 'node:fs/promises';
 import { SttClient } from '../SttClient.js';
 import { Transcript } from '../models/Transcript.js';
+import { TranscriptCorrections } from '../models/TranscriptCorrections.js';
+import { Storage } from '../Storage.js';
 
 export class Transcriber {
-  constructor(client) { this.client = client; }
-  static fromObject({ client = SttClient.fromObject() } = {}) { return new Transcriber(client); }
+  constructor(client, storage) { this.client = client; this.storage = storage; }
+  static fromObject({ client = SttClient.fromObject(), storage = Storage.fromObject() } = {}) { return new Transcriber(client, storage); }
   async transcribe(input, output, options = { lang: 'en', model: 'large-v3', batch: 8 }, onEvent) {
     const result = await this.client.transcribe(input, output, options, onEvent);
     if (result.out !== output) throw new Error('STT returned an unexpected output path');
-    const transcript = Transcript.fromObject(JSON.parse(await readFile(output, 'utf8')));
+    const transcript = Transcript.fromObject(await this.storage.readJson(output));
     if (transcript.segments.length !== result.segments) throw new Error('STT segment count mismatch');
     return transcript;
   }
-  async load(path) { return Transcript.fromObject(JSON.parse(await readFile(path, 'utf8'))); }
+  async load(path, correctionsPath) {
+    const transcript = Transcript.fromObject(await this.storage.readJson(path));
+    if (!correctionsPath) return transcript;
+    const corrections = await TranscriptCorrections.load(correctionsPath, this.storage);
+    return corrections.apply(transcript);
+  }
 }
