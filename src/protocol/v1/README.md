@@ -42,6 +42,21 @@ Any payload field change should be recorded here and in the shared schemas, then
 
 `app.schema.json` extends the shared schema set for the Node server and its browser/POC clients. The envelope is unchanged. Python services continue validating their existing operations against their original schemas. Application payloads use `ProtocolMessage` and operation-specific data classes in Node; JSON validation happens before messages enter the orchestrator and before they are sent.
 
+## Studio Library commands
+
+Library uses the same envelope and `d: { "result": { ... } }` response wrapper. `library.*` payloads are validated by `app.schema.json`; Python contracts are unchanged. Paths refer to the server filesystem, not uploaded browser files. The Studio client is served at `/`, and the prior processing client at `/legacy`.
+
+| Operation | Request `d` | Result |
+| --- | --- | --- |
+| `library.list` | `{}` | `titles` summaries, configured `workspaceDirectory`, and `selectedWork` (current server workspace or null). Available while processing is busy. |
+| `library.inspect` | `input` video path | Resolved `input`, duration in seconds or null, and `tracks`: zero-based audio `index`, absolute stream `streamIndex`, codec, channels, language, and name. Requires video and audio streams. |
+| `library.add` | Either `input` and optional zero-based `track` (default 0), or `work` for an existing title workspace | `title` summary and `duplicate` boolean. A new video gets a separate generated workspace. Does not select the title or start processing. Workspace registration requires `title.json`. |
+| `library.open` | Registered title `id` | `title` summary after restoring the workspace and persisting its last-opened time and server selection. A missing source fails without changing the active title. |
+
+Each title summary includes `id`, `work`, `addedAt`, `lastOpenedAt`, `name`, `input`, `track`, `status`, `issue`, and `lastActivity`. `input` and `track` may be null when the workspace is unavailable; `lastOpenedAt` and `issue` may also be null. Status describes available artifacts or an availability/processing problem; it is not an approval or freshness guarantee. The library stores workspace registration metadata; the workspace title record remains authoritative for title contents. Duplicate registration returns the existing entry. Save failures return the common error and never report success; uncertain disconnected operations must be reconciled with `library.list` before retrying.
+
+Inspect/add/open share the existing single-operation mutation guard. List uses bounded per-title summaries and does not embed transcripts or recordings. UI search filters the returned list locally.
+
 Connect to `ws://127.0.0.1:8787/ws`. Every accepted request produces `ack`, optional phase `evt` messages, and one terminal `res` or `err`, retaining its `id` and `op`. Successful application responses use `d: { "result": { ... } }`. Errors keep the common `code`, `msg`, `retry` shape. Use fresh IDs per connection; duplicate IDs close the connection because their outcomes would be ambiguous. Work continues if its client disconnects.
 
 | Operation | Request `d` | Result |

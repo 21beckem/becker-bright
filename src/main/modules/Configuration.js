@@ -11,6 +11,7 @@ export class Configuration {
     return new Configuration({
       repositoryRoot, serverHost: '127.0.0.1', serverPort: 8787,
       stateDirectory: resolve(repositoryRoot, 'work/server'), startPython: true,
+      workspaceDirectory: resolve(repositoryRoot, 'work/titles'),
       serviceStartupTimeoutMs: 60000,
       pythonServices: [
         { name: 'stt', executable: pythonPath('stt'), args: ['-u', resolve(serviceRoot('stt'), 'run.py')] },

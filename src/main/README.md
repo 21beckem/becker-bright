@@ -1,6 +1,26 @@
 # Manual Node processing
 
-The main way to exercise these services is now `npm start` from the repository root, then [the test page](http://127.0.0.1:8787). The server invokes the classes below directly. The CLI remains available for individual tests.
+Run `npm start` from the repository root, then open [Bright Studio](http://127.0.0.1:8787). The first Studio view is Library. The existing [processing test page](http://127.0.0.1:8787/legacy) remains available; the server invokes the classes below directly. The CLI remains available for individual tests.
+
+## Studio Library
+
+Library can run independently of the speech services: use `npm run start:node` for Library-only testing. Node and FFprobe on `PATH` are required to validate video files. Adding a title does not start processing.
+
+1. Click **Add title**, enter the full path of an existing video on the server computer, and click **Check video**. Quoted paths copied from Explorer are accepted.
+2. Select the audio track and click **Add to library**. Repeat for your second video.
+3. Click either title name to open its workspace. The side panel shows the original path, audio-track number, workspace path, and last-opened time. Search filters by title name.
+4. To register existing work, choose **Existing workspace** and enter the folder containing its `title.json`. This preserves its saved artifacts. Bare CLI folders without a title record can first be opened through the processing test page with their source video and correct audio track, creating the title record.
+5. Refresh the page and restart the server. Registered titles, their identifiers, and last-opened times persist. The last selected title is restored when its workspace is available.
+
+The index is `library.json` in the configured `stateDirectory` (default `work/server`). New title folders go under `workspaceDirectory` (default `work/titles`). Originals stay in their original locations. Paths refer to the server machine; this milestone uses path entry rather than uploading movie files. Duplicate workspaces and repeat imports of the same source/audio-track pair return the existing entry.
+
+Missing sources/workspaces remain in the list with an availability message; reconnect the drive or restore the path and click **Refresh**. A failed open preserves the current selection. Save and connection failures appear above the list. If registration created a workspace but the library index could not be saved, the error includes that workspace path so it can be registered after resolving the disk problem. Disconnected requests are never automatically retried.
+
+Transcript, Edit, Dub, and Review are disabled until their individual implementation milestones. Cover art, disc intake, and preview rendering are outside this Library milestone.
+
+Verification: `node src/main/tests/library.test.js` generates two tiny videos and exercises actual FFprobe, registration, track selection, duplicate detection, workspace preservation, unavailable files, corrupted indexes, simulated disk-full failures, the WebSocket protocol, and server restart. Fixtures use temporary folders and do not alter your library.
+
+## Processing commands
 
 Node 22 and FFmpeg/FFprobe on `PATH` are required. Services are importable classes in `modules/services/`; `cli.js` provides manual commands. All paths supplied to Python services must be absolute. Use a separate `--work` folder for each title.
 

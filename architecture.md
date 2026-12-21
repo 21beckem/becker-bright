@@ -46,6 +46,20 @@ The STT service is the replacement name for the old proof-of-concept ASR environ
 
 ## Responsibilities
 
+### Bright Studio Library milestone
+
+The owner approved implementing Library first, with one view verified before proceeding to the next. Studio is a plain JavaScript browser client at `/`; the v0 processing client remains at `/legacy`. Transcript, Edit, Dub, and Review navigation remains disabled during this milestone.
+
+- **Library** is a persisted model accessed through the existing Orchestrator. It owns registration identities, workspace locations, added/opened timestamps, video inspection for registration, and title listing/opening. It saves its index through Storage and loads workspace contents through Title. A source video is registered in place; new workspaces use the configured `workspaceDirectory`. Existing title workspaces can be registered without changing their saved work.
+- **Title** retains its existing responsibility for source identity, audio-track selection, artifacts, references, and operation state. The Library index does not duplicate processing state.
+- **StudioConnection** owns the browser WebSocket connection, request/reply correlation, visible connectivity notifications, and reconnection without replaying uncertain requests.
+- **StudioApplication** constructs the client objects and owns the shared application frame and initial Library navigation.
+- **LibraryView** owns title presentation, search, registration forms, and the selected-title summary. Commands use the existing shared envelope and application schema; the server remains authoritative for registered and selected titles.
+
+The corresponding `library.list`, `library.inspect`, `library.add`, and `library.open` contracts are recorded in the protocol README and shared schema. This milestone retains one active server title and the existing mutation guard; it does not implement a queue or the later editing data model.
+
+For later views, the owner chose server-rendered preview windows using the same composition behavior as export. The latest Studio documents govern complementary original/dub fades, empty segments with no orphan words, per-take arrangements with fresh fitting on regeneration, and dependency-scoped clearing without recovery. These later rules do not change processing behavior in the Library milestone.
+
 ### Node.js application
 
 - **Configuration** loads settings and supplies them to factories. Paths, model choices, enabled filter categories, and service connection settings belong in configuration rather than being scattered through command-line arguments or modules.

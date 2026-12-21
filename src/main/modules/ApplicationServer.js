@@ -11,7 +11,10 @@ import { ServiceProcessManager } from './ServiceProcessManager.js';
 import { ProtocolMessage } from './models/ProtocolMessage.js';
 
 const operations = new Set(['app.status', 'title.open', 'title.get', 'title.extract', 'title.transcribe', 'title.import',
-  'title.plan', 'title.correct', 'title.reference', 'title.review', 'title.dub', 'title.patch', 'title.assemble']);
+  'title.plan', 'title.correct', 'title.reference', 'title.review', 'title.dub', 'title.patch', 'title.assemble',
+  'library.list', 'library.inspect', 'library.add', 'library.open']);
+
+const studioFiles = new Map(['index.html', 'studio.css', 'StudioApplication.js', 'StudioConnection.js', 'LibraryView.js'].map(name => [`/${name}`, name]));
 
 export class ApplicationServer {
   #config; #orchestrator; #processes; #communication; #http; #ws; #closing = false; #startupError = null;
@@ -74,7 +77,7 @@ export class ApplicationServer {
       if (!operations.has(operation)) throw Object.assign(new Error('Unknown application operation'), { code: 'UNKNOWN_OPERATION' });
       try { this.#communication.validate(value); } catch { throw Object.assign(new Error('Invalid command payload; see app.schema.json'), { code: 'INVALID_MESSAGE' }); }
       if (value.t !== 'req') throw Object.assign(new Error('Only requests are accepted'), { code: 'INVALID_MESSAGE' });
-      if (this.#closing || (this.#orchestrator.active && !['app.status', 'title.get'].includes(operation))) throw Object.assign(new Error('The server is busy; wait for the current operation'), { code: 'BUSY', retry: true });
+      if (this.#closing || (this.#orchestrator.active && !['app.status', 'title.get', 'library.list'].includes(operation))) throw Object.assign(new Error('The server is busy; wait for the current operation'), { code: 'BUSY', retry: true });
       this.#send(connection, id, 'ack', operation, {});
       const result = operation === 'app.status'
         ? { active: this.#orchestrator.active, services: await this.#processes.status(), startupError: this.#startupError }
@@ -91,11 +94,19 @@ export class ApplicationServer {
     if (!['GET', 'HEAD'].includes(request.method)) { response.writeHead(405); response.end(); return; }
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Cache-Control', 'no-store');
-    if (url.pathname === '/' || url.pathname === '/client.js') {
-      const name = url.pathname === '/' ? 'index.html' : 'client.js';
+    if (url.pathname === '/legacy' || url.pathname === '/legacy/' || url.pathname === '/client.js' || url.pathname === '/legacy/client.js') {
+      const name = url.pathname.endsWith('client.js') ? 'client.js' : 'index.html';
       const content = await readFile(new URL(`../../clients/v0/${name}`, import.meta.url));
       response.setHeader('Content-Type', name.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8');
       response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; style-src 'none'; frame-ancestors 'none'");
+      response.end(request.method === 'HEAD' ? undefined : content); return;
+    }
+    const studioFile = studioFiles.get(url.pathname === '/' ? '/index.html' : url.pathname);
+    if (studioFile) {
+      const content = await readFile(new URL(`../../clients/studio/${studioFile}`, import.meta.url));
+      const type = studioFile.endsWith('.css') ? 'text/css' : studioFile.endsWith('.js') ? 'text/javascript' : 'text/html';
+      response.setHeader('Content-Type', `${type}; charset=utf-8`);
+      response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
       response.end(request.method === 'HEAD' ? undefined : content); return;
     }
     if (url.pathname !== '/media') { response.writeHead(404); response.end(); return; }

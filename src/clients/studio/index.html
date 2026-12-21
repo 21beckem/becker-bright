@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · Bright Studio</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/StudioApplication.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="/" aria-label="Bright Studio home"><span class="brand-mark" aria-hidden="true">B</span>Bright <strong>Studio</strong></a>
+    <nav aria-label="Studio views">
+      <button class="nav-current" aria-current="page">Library</button>
+      <button disabled title="Transcript is a later milestone">Transcript</button>
+      <button disabled title="Edit is a later milestone">Edit</button>
+      <button disabled title="Dub is a later milestone">Dub</button>
+      <button disabled title="Review is a later milestone">Review</button>
+    </nav>
+    <span id="connection" class="connection" role="status">Connecting…</span>
+  </header>
+  <main id="library">
+    <section class="page-heading">
+      <div><p class="eyebrow">YOUR EDITING WORKSPACE</p><h1>Library</h1><p class="subtitle">Your movies. A brighter version.</p></div>
+      <button id="show-add" class="primary requires-connection" disabled><span aria-hidden="true">＋</span> Add title</button>
+    </section>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="add-panel" class="add-panel" aria-labelledby="add-heading" hidden>
+      <div class="panel-heading"><div><p class="eyebrow">BUILD YOUR LIBRARY</p><h2 id="add-heading">Add a title</h2></div><button id="close-add" class="quiet" aria-label="Close add title">Close</button></div>
+      <form id="add-form">
+        <fieldset id="add-fields">
+          <legend class="sr-only">Title source</legend>
+          <div class="mode-options"><label><input type="radio" name="mode" value="video" checked> Existing video</label><label><input type="radio" name="mode" value="workspace"> Existing workspace</label></div>
+          <div id="video-fields">
+            <label for="video-path">Video file path</label>
+            <div class="input-action"><input id="video-path" type="text" placeholder="C:\Movies\My movie.mkv" spellcheck="false" autocomplete="off" aria-describedby="path-help"><button id="inspect" type="button" class="secondary requires-connection" disabled>Check video</button></div>
+            <p id="path-help" class="help">Enter the full path on the server computer. The video stays in its current location.</p>
+            <div id="track-fields" hidden><label for="audio-track">Audio track</label><select id="audio-track"></select><p id="video-info" class="help"></p></div>
+          </div>
+          <div id="workspace-fields" hidden><label for="workspace-path">Workspace folder path</label><input id="workspace-path" type="text" placeholder="C:\Movies\My movie workspace" spellcheck="false" autocomplete="off"><p class="help">Choose an existing workspace folder containing title.json. Its saved work is preserved.</p></div>
+          <p id="workspace-location" class="help"></p>
+          <div class="form-footer"><span id="add-progress" class="help" role="status"></span><button id="add-submit" class="primary requires-connection" type="submit" disabled>Add to library</button></div>
+        </fieldset>
+      </form>
+    </section>
+    <div class="library-grid">
+      <section class="title-panel" aria-label="Titles">
+        <div class="list-toolbar"><label class="search-label" for="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search titles…" autocomplete="off"></label><span id="title-count" class="count"></span><button id="refresh" class="quiet requires-connection" disabled>Refresh</button></div>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Title</th><th scope="col">Workspace status</th><th scope="col">Last activity</th></tr></thead><tbody id="title-rows"></tbody></table></div>
+        <div id="empty" class="empty"><span class="empty-symbol" aria-hidden="true">▤</span><h2>Your library starts here</h2><p>Add a video or register an existing workspace to get started.</p></div>
+      </section>
+      <aside class="detail-panel" aria-labelledby="detail-heading"><p class="eyebrow">WORKSPACE</p><h2 id="detail-heading">Select a title</h2><div id="detail-body"><p class="muted">Open a title to see its source and saved workspace.</p></div></aside>
+    </div>
+    <footer class="page-footer"><span>Originals stay untouched. Your work lives separately.</span><a href="/legacy">Processing test page ↗</a></footer>
+  </main>
+</body>
+</html>

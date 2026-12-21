@@ -18,12 +18,14 @@ import { VoiceReferenceBuilder } from './services/VoiceReferenceBuilder.js';
 import { Dubber } from './services/Dubber.js';
 import { AudioPatcher } from './services/AudioPatcher.js';
 import { MovieAssembler } from './services/MovieAssembler.js';
+import { Library } from './models/Library.js';
 
 export class Orchestrator {
-  #config; #storage; #ffmpeg; #services; #rewriteFactory; #title = null; #active = null; #running = null;
+  #config; #storage; #ffmpeg; #services; #rewriteFactory; #library; #title = null; #active = null; #running = null;
   constructor(config, storage, ffmpeg, clients, services, rewriteFactory) {
     this.#config = config; this.#storage = storage; this.#ffmpeg = ffmpeg;
     this.clients = clients; this.#services = services; this.#rewriteFactory = rewriteFactory;
+    this.#library = Library.fromObject({ storage, ffmpeg, indexPath: join(config.get('stateDirectory'), 'library.json'), workspaceDirectory: config.get('workspaceDirectory') });
   }
   static fromObject({ configuration = Configuration.fromObject(), storage = Storage.fromObject(), ffmpeg,
     clients, services = {}, rewriteFactory } = {}) {
@@ -52,6 +54,7 @@ export class Orchestrator {
   async waitForIdle() { await this.#running?.catch(() => {}); }
   executeMessage(message, onEvent) { return this.execute(message.operation, message.data.toObject(), message.requestId, onEvent); }
   async execute(operation, data, requestId, onEvent = () => {}) {
+    if (operation === 'library.list') return { ...await this.#library.list(), selectedWork: this.#title?.work ?? null };
     if (operation === 'title.get') return this.snapshot(data);
     if (this.#active) throw Object.assign(new Error('Another operation is running'), { code: 'BUSY', retry: true });
     this.#active = { requestId, operation };
@@ -59,6 +62,14 @@ export class Orchestrator {
     try { return await this.#running; } finally { this.#active = null; this.#running = null; }
   }
   async #execute(operation, data, requestId, onEvent) {
+    if (operation === 'library.inspect') return this.#library.inspect(data.input);
+    if (operation === 'library.add') return this.#library.add(data);
+    if (operation === 'library.open') {
+      const { title, summary } = await this.#library.open(data.id);
+      await this.#storage.writeJson(join(this.#config.get('stateDirectory'), 'last-title.json'), { work: title.work });
+      this.#title = title;
+      return { title: summary };
+    }
     if (operation === 'title.open') {
       let selectedStreamIndex;
       if (data.input) {

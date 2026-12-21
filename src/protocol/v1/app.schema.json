@@ -5,6 +5,9 @@
   "$defs": {
     "empty": {"type":"object","maxProperties":0},
     "path": {"type":"string","minLength":1},
+    "libraryInspect": {"type":"object","required":["input"],"properties":{"input":{"$ref":"#/$defs/path"}},"additionalProperties":false},
+    "libraryAdd": {"type":"object","properties":{"input":{"$ref":"#/$defs/path"},"work":{"$ref":"#/$defs/path"},"track":{"type":"integer","minimum":0}},"oneOf":[{"required":["input"],"not":{"required":["work"]}},{"required":["work"],"not":{"anyOf":[{"required":["input"]},{"required":["track"]}]}}],"additionalProperties":false},
+    "libraryOpen": {"type":"object","required":["id"],"properties":{"id":{"type":"string","minLength":1}},"additionalProperties":false},
     "open": {"type":"object","required":["work"],"properties":{"work":{"$ref":"#/$defs/path"},"input":{"$ref":"#/$defs/path"},"track":{"type":"integer","minimum":0}},"additionalProperties":false},
     "plan": {"type":"object","properties":{"ai":{"type":"boolean"},"topics":{"type":"boolean"}},"additionalProperties":false},
     "import": {"type":"object","required":["kind","path"],"properties":{"kind":{"enum":["transcript","reference"]},"path":{"$ref":"#/$defs/path"}},"additionalProperties":false},
@@ -15,10 +18,13 @@
     "view": {"type":"object","properties":{"transcriptOffset":{"type":"integer","minimum":0},"editOffset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}},"additionalProperties":false}
   },
   "allOf":[{"$ref":"envelope.schema.json"}],
-  "properties":{"op":{"pattern":"^(app|title)\\."}},
+  "properties":{"op":{"pattern":"^(app|title|library)\\."}},
   "oneOf":[
     {"properties":{"t":{"const":"req"}},"oneOf":[
-      {"properties":{"op":{"enum":["app.status","title.extract","title.transcribe","title.patch","title.assemble"]},"d":{"$ref":"#/$defs/empty"}}},
+      {"properties":{"op":{"enum":["library.list","app.status","title.extract","title.transcribe","title.patch","title.assemble"]},"d":{"$ref":"#/$defs/empty"}}},
+      {"properties":{"op":{"const":"library.inspect"},"d":{"$ref":"#/$defs/libraryInspect"}}},
+      {"properties":{"op":{"const":"library.add"},"d":{"$ref":"#/$defs/libraryAdd"}}},
+      {"properties":{"op":{"const":"library.open"},"d":{"$ref":"#/$defs/libraryOpen"}}},
       {"properties":{"op":{"const":"title.get"},"d":{"$ref":"#/$defs/view"}}},
       {"properties":{"op":{"const":"title.open"},"d":{"$ref":"#/$defs/open"}}},
       {"properties":{"op":{"const":"title.import"},"d":{"$ref":"#/$defs/import"}}},
