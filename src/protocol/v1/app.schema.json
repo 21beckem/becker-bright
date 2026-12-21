@@ -3,40 +3,1009 @@
   "$id": "app.schema.json",
   "title": "Becker Bright application commands",
   "$defs": {
-    "empty": {"type":"object","maxProperties":0},
-    "path": {"type":"string","minLength":1},
-    "libraryInspect": {"type":"object","required":["input"],"properties":{"input":{"$ref":"#/$defs/path"}},"additionalProperties":false},
-    "libraryAdd": {"type":"object","properties":{"input":{"$ref":"#/$defs/path"},"work":{"$ref":"#/$defs/path"},"track":{"type":"integer","minimum":0}},"oneOf":[{"required":["input"],"not":{"required":["work"]}},{"required":["work"],"not":{"anyOf":[{"required":["input"]},{"required":["track"]}]}}],"additionalProperties":false},
-    "libraryOpen": {"type":"object","required":["id"],"properties":{"id":{"type":"string","minLength":1}},"additionalProperties":false},
-    "open": {"type":"object","required":["work"],"properties":{"work":{"$ref":"#/$defs/path"},"input":{"$ref":"#/$defs/path"},"track":{"type":"integer","minimum":0}},"additionalProperties":false},
-    "plan": {"type":"object","properties":{"ai":{"type":"boolean"},"topics":{"type":"boolean"}},"additionalProperties":false},
-    "import": {"type":"object","required":["kind","path"],"properties":{"kind":{"enum":["transcript","reference"]},"path":{"$ref":"#/$defs/path"}},"additionalProperties":false},
-    "correct": {"type":"object","required":["corrections"],"properties":{"corrections":{"type":"array","minItems":1,"items":{"type":"object","required":["segmentId"],"minProperties":2,"properties":{"segmentId":{"type":"string","minLength":1},"text":{"type":"string"},"start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0},"words":{"type":"array","items":{"type":"object","required":["word"],"properties":{"word":{"type":"string","minLength":1},"start":{"type":["number","null"],"minimum":0},"end":{"type":["number","null"],"minimum":0},"score":{"type":"number"}}}}},"additionalProperties":false}}},"additionalProperties":false},
-    "reference": {"type":"object","properties":{"name":{"type":"string","minLength":1},"segmentIds":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string","minLength":1}},"ranges":{"type":"array","minItems":1,"items":{"type":"object","required":["start","end"],"properties":{"start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0}},"additionalProperties":false}}},"oneOf":[{"required":["segmentIds"],"not":{"required":["ranges"]}},{"required":["ranges"],"not":{"required":["segmentIds"]}}],"additionalProperties":false},
-    "review": {"type":"object","required":["editId","status"],"properties":{"editId":{"type":"string","minLength":1},"status":{"enum":["approved","rejected"]},"replacement":{"type":"string","minLength":1},"start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0},"referenceId":{"type":["string","null"],"minLength":1}},"additionalProperties":false},
-    "dub": {"type":"object","properties":{"referenceId":{"type":"string","minLength":1}},"additionalProperties":false},
-    "view": {"type":"object","properties":{"transcriptOffset":{"type":"integer","minimum":0},"editOffset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}},"additionalProperties":false}
+    "empty": {
+      "type": "object",
+      "maxProperties": 0
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "libraryInspect": {
+      "type": "object",
+      "required": [
+        "input"
+      ],
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "additionalProperties": false
+    },
+    "libraryAdd": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/path"
+        },
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "track": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "input"
+          ],
+          "not": {
+            "required": [
+              "work"
+            ]
+          }
+        },
+        {
+          "required": [
+            "work"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "input"
+                ]
+              },
+              {
+                "required": [
+                  "track"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "libraryOpen": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "open": {
+      "type": "object",
+      "required": [
+        "work"
+      ],
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "input": {
+          "$ref": "#/$defs/path"
+        },
+        "track": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "ai": {
+          "type": "boolean"
+        },
+        "topics": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "import": {
+      "type": "object",
+      "required": [
+        "kind",
+        "path"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "transcript",
+            "reference"
+          ]
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "additionalProperties": false
+    },
+    "correct": {
+      "type": "object",
+      "required": [
+        "corrections"
+      ],
+      "properties": {
+        "corrections": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "segmentId"
+            ],
+            "minProperties": 2,
+            "properties": {
+              "segmentId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string"
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number",
+                "minimum": 0
+              },
+              "words": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "word"
+                  ],
+                  "properties": {
+                    "word": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "start": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "end": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "score": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "reference": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "segmentIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "ranges": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "properties": {
+              "start": {
+                "type": "number",
+                "minimum": 0
+              },
+              "end": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "segmentIds"
+          ],
+          "not": {
+            "required": [
+              "ranges"
+            ]
+          }
+        },
+        {
+          "required": [
+            "ranges"
+          ],
+          "not": {
+            "required": [
+              "segmentIds"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "editId",
+        "status"
+      ],
+      "properties": {
+        "editId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "replacement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "referenceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "dub": {
+      "type": "object",
+      "properties": {
+        "referenceId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "transcriptOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "transcriptRead": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "additionalProperties": false
+    },
+    "transcriptPreview": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "work",
+        "time"
+      ],
+      "additionalProperties": false
+    },
+    "transcriptChange": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmClear": {
+          "type": "boolean"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "addWord"
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "type",
+                "start",
+                "end",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "updateWord"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "deleteWord"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "addSegment"
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "fillSegment"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "deleteSegment"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "mergeSegments"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "otherId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "otherId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "splitSegment"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "resizeSegment"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "edge": {
+                  "enum": [
+                    "start",
+                    "end"
+                  ]
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "edge",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "addIgnore"
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "updateIgnore"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "deleteIgnore"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    "transcriptTranscribe": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmClear": {
+          "type": "boolean"
+        },
+        "replace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "work",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "transcriptRestore": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmClear": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "work",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "studioError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "DEPENDENCIES_EXIST",
+            "REVISION_CONFLICT"
+          ]
+        },
+        "msg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retry": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "msg",
+        "retry"
+      ],
+      "additionalProperties": false
+    }
   },
-  "allOf":[{"$ref":"envelope.schema.json"}],
-  "properties":{"op":{"pattern":"^(app|title|library)\\."}},
-  "oneOf":[
-    {"properties":{"t":{"const":"req"}},"oneOf":[
-      {"properties":{"op":{"enum":["library.list","app.status","title.extract","title.transcribe","title.patch","title.assemble"]},"d":{"$ref":"#/$defs/empty"}}},
-      {"properties":{"op":{"const":"library.inspect"},"d":{"$ref":"#/$defs/libraryInspect"}}},
-      {"properties":{"op":{"const":"library.add"},"d":{"$ref":"#/$defs/libraryAdd"}}},
-      {"properties":{"op":{"const":"library.open"},"d":{"$ref":"#/$defs/libraryOpen"}}},
-      {"properties":{"op":{"const":"title.get"},"d":{"$ref":"#/$defs/view"}}},
-      {"properties":{"op":{"const":"title.open"},"d":{"$ref":"#/$defs/open"}}},
-      {"properties":{"op":{"const":"title.import"},"d":{"$ref":"#/$defs/import"}}},
-      {"properties":{"op":{"const":"title.plan"},"d":{"$ref":"#/$defs/plan"}}},
-      {"properties":{"op":{"const":"title.correct"},"d":{"$ref":"#/$defs/correct"}}},
-      {"properties":{"op":{"const":"title.reference"},"d":{"$ref":"#/$defs/reference"}}},
-      {"properties":{"op":{"const":"title.review"},"d":{"$ref":"#/$defs/review"}}},
-      {"properties":{"op":{"const":"title.dub"},"d":{"$ref":"#/$defs/dub"}}}
-    ]},
-    {"properties":{"t":{"const":"ack"},"d":{"$ref":"#/$defs/empty"}}},
-    {"properties":{"t":{"const":"evt"},"d":{"type":"object","required":["phase"],"properties":{"phase":{"type":"string","minLength":1},"done":{"type":"integer","minimum":0},"total":{"type":"integer","minimum":1},"unit":{"type":"string","minLength":1}},"additionalProperties":false}}},
-    {"properties":{"t":{"const":"res"},"d":{"type":"object","required":["result"],"properties":{"result":{"type":"object"}},"additionalProperties":false}}},
-    {"properties":{"t":{"const":"err"},"d":{"$ref":"service.schema.json#/$defs/error"}}}
+  "allOf": [
+    {
+      "$ref": "envelope.schema.json"
+    }
+  ],
+  "properties": {
+    "op": {
+      "pattern": "^(app|title|library|transcript)\\."
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "t": {
+          "const": "req"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "library.list",
+                "app.status",
+                "title.extract",
+                "title.transcribe",
+                "title.patch",
+                "title.assemble"
+              ]
+            },
+            "d": {
+              "$ref": "#/$defs/empty"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "library.inspect"
+            },
+            "d": {
+              "$ref": "#/$defs/libraryInspect"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "library.add"
+            },
+            "d": {
+              "$ref": "#/$defs/libraryAdd"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "library.open"
+            },
+            "d": {
+              "$ref": "#/$defs/libraryOpen"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.get"
+            },
+            "d": {
+              "$ref": "#/$defs/view"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.open"
+            },
+            "d": {
+              "$ref": "#/$defs/open"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.import"
+            },
+            "d": {
+              "$ref": "#/$defs/import"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.plan"
+            },
+            "d": {
+              "$ref": "#/$defs/plan"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.correct"
+            },
+            "d": {
+              "$ref": "#/$defs/correct"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.reference"
+            },
+            "d": {
+              "$ref": "#/$defs/reference"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.review"
+            },
+            "d": {
+              "$ref": "#/$defs/review"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "title.dub"
+            },
+            "d": {
+              "$ref": "#/$defs/dub"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "transcript.get"
+            },
+            "d": {
+              "$ref": "#/$defs/transcriptRead"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "transcript.preview"
+            },
+            "d": {
+              "$ref": "#/$defs/transcriptPreview"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "transcript.change"
+            },
+            "d": {
+              "$ref": "#/$defs/transcriptChange"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "transcript.transcribe"
+            },
+            "d": {
+              "$ref": "#/$defs/transcriptTranscribe"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "transcript.restore"
+            },
+            "d": {
+              "$ref": "#/$defs/transcriptRestore"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "ack"
+        },
+        "d": {
+          "$ref": "#/$defs/empty"
+        }
+      }
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "evt"
+        },
+        "d": {
+          "type": "object",
+          "required": [
+            "phase"
+          ],
+          "properties": {
+            "phase": {
+              "type": "string",
+              "minLength": 1
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "res"
+        },
+        "d": {
+          "type": "object",
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "err"
+        },
+        "d": {
+          "oneOf": [
+            {
+              "$ref": "service.schema.json#/$defs/error"
+            },
+            {
+              "$ref": "#/$defs/studioError"
+            }
+          ]
+        }
+      }
+    }
   ]
 }

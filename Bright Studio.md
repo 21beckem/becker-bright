@@ -50,7 +50,7 @@ The user can:
 - Precisely trim word start and end times.
 - Add segments and resize them, including separating multiple speakers initially recognized in one segment.
 
-Every word belongs to exactly one segment, but a segment may have no words. A new word wholly inside an existing segment belongs to that segment. Creating a word outside existing segments also creates a segment with the same extent. Segments can be merged by dragging them over one another; words must never become orphaned. Segment edges snap to word boundaries. Exact behavior when a new word crosses existing segment boundaries remains to be specified.
+Every word belongs to exactly one segment, but a segment may have no words. A new word wholly inside an existing segment belongs to that segment. Creating a word outside existing segments also creates a segment with the same extent. Segments can be merged by dragging them over one another; words must never become orphaned. Segment edges snap to word boundaries. Nonempty segment extents always run from the start of the first word to the end of the last word. Words cannot overlap, including at segment boundaries. A normal word text field represents one word; the user adds/removes other word blocks manually. One-word segments may expand and merge like other segments.
 
 Upstream changes warn before clearing dependent downstream work. After confirmation, remove that dependent work without a recovery feature. Clearing remains scoped to dependencies; unrelated work is preserved. The original movie remains untouched. This does not remove the separate requirement for a recoverable transcript version when explicitly replacing a transcript by re-transcribing.
 
@@ -196,7 +196,7 @@ First compare references using full-line generation and extraction; then compare
 
 - Implement and verify one view at a time, starting with Library.
 - Use the annotated layouts as the interaction direction; settle remaining boundary cases before the corresponding view is implemented.
-- Define new-word behavior across existing segment boundaries and any remaining segment/ignore-boundary cases.
+- Original Transcript interaction rules are settled: word-anchored nonempty segments, no overlapping words, expandable one-word segments, and no automatic splitting of a word text field.
 - Define fitting controls and server-rendered preview-window behavior in detail before implementing playback and dubbing.
 - Define dependency-scoped clearing without recovery for upstream changes; retain the separate named-reference change behavior described above.
 - Agree on object responsibilities and structural changes with the owner before implementation.

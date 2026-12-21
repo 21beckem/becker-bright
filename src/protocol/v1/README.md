@@ -57,6 +57,28 @@ Each title summary includes `id`, `work`, `addedAt`, `lastOpenedAt`, `name`, `in
 
 Inspect/add/open share the existing single-operation mutation guard. List uses bounded per-title summaries and does not embed transcripts or recordings. UI search filters the returned list locally.
 
+## Studio Transcript commands
+
+These application operations retain the same envelope. All require `work`, the expected current title workspace, so a request from an old view cannot affect a different active title. Mutations also require the last observed nonnegative integer `revision`. A conflicting revision returns the application-only `REVISION_CONFLICT` code; the client must reload rather than blindly replaying changes. Python contracts are unchanged.
+
+| Operation | Request `d` | Result |
+| --- | --- | --- |
+| `transcript.get` | `work` | `title: {work,name}`, full working `transcript`, `hasTranscript`, `hasBackup`, last transcript error or null, and `active` operation or null. Available while processing. |
+| `transcript.preview` | `work`, `time` in movie seconds | Original preview window `start`, `duration`, `movieDuration`, and registered media `url`. Available independently of mutations. The URL is scoped to the active workspace and supports byte ranges. |
+| `transcript.change` | `work`, `revision`, `change`, optional `confirmClear` | Updated working snapshot, plus an optional broad downstream warning. |
+| `transcript.transcribe` | `work`, `revision`, optional `replace`, optional `confirmClear` | Updated snapshot after successful recognition/validation. `replace: true` is required over an existing transcript. Retains one prior working transcript, without restoring any cleared edits/dubs. |
+| `transcript.restore` | `work`, `revision`, optional `confirmClear` | Restores the previous working transcript at a new revision, with the usual dependency checks. |
+
+`change` is a discriminated object with a `type`: `addWord` (`text,start,end`), `updateWord` (`id` and changed `text,start,end`), `deleteWord` (`id`), `addSegment` (`start,end`), `fillSegment` (`id,text`), `deleteSegment` (`id`), `mergeSegments` (`id,otherId`), `splitSegment` (`id,time`), `resizeSegment` (`id,edge,time`, edge `start`/`end`), `addIgnore` (`start,end`), `updateIgnore` (`id,start,end`), or `deleteIgnore` (`id`). Word text contains one word; `fillSegment` is the explicit whole-line shortcut for an empty segment. Server validation enforces finite in-movie ranges, no word/segment overlap, no orphan words, word-anchored nonempty segment edges, and non-overlapping ignore sections.
+
+The working transcript snapshot has `schema_version: 2`, `duration`, `revision`, `segments`, and `ignoreSections`. Segments retain their IDs and words have stable `id` values. Estimated source timing has `timingEstimated: true`. Older source artifacts keep their original schema and are not rewritten.
+
+When dependent edits/dubs would be removed, the server returns application-only `DEPENDENCIES_EXIST` before changing the workspace. The browser asks the user, then submits a fresh request with the same expected revision and `confirmClear: true` if confirmed. A concurrent change still fails revision validation. These two additional error codes are scoped to the app schema, not added to Python service errors.
+
+Transcription reports the existing phase event shape, including `preparing_audio` with real region counts and speech-service phase events. Long-running requests continue across browser disconnects, are not automatically retried, and are reconciled through `transcript.get`. The page blocks editing during transcription. Server restart marks an unfinished attempt interrupted and keeps the previous committed state.
+
+StudioConnection supports progress callbacks and disables its terminal-response timeout for transcription and preview rendering. Autosave commits one operation after text debounce, timing change, or drag release; the empty-segment text shortcut commits on leaving its field. Title artifact pointers commit only after all new working artifacts are saved.
+
 Connect to `ws://127.0.0.1:8787/ws`. Every accepted request produces `ack`, optional phase `evt` messages, and one terminal `res` or `err`, retaining its `id` and `op`. Successful application responses use `d: { "result": { ... } }`. Errors keep the common `code`, `msg`, `retry` shape. Use fresh IDs per connection; duplicate IDs close the connection because their outcomes would be ambiguous. Work continues if its client disconnects.
 
 | Operation | Request `d` | Result |

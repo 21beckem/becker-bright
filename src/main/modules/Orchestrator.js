@@ -19,6 +19,9 @@ import { Dubber } from './services/Dubber.js';
 import { AudioPatcher } from './services/AudioPatcher.js';
 import { MovieAssembler } from './services/MovieAssembler.js';
 import { Library } from './models/Library.js';
+import { Transcript } from './models/Transcript.js';
+import { TranscriptCorrections } from './models/TranscriptCorrections.js';
+import { PreviewRenderer } from './services/PreviewRenderer.js';
 
 export class Orchestrator {
   #config; #storage; #ffmpeg; #services; #rewriteFactory; #library; #title = null; #active = null; #running = null;
@@ -34,6 +37,7 @@ export class Orchestrator {
     const defaults = {
       extractor: AudioExtractor.fromObject({ ffmpeg }), transcriber: Transcriber.fromObject({ client: clients.stt, storage }),
       corrector: TranscriptCorrector.fromObject({ storage }), dubber: Dubber.fromObject({ ffmpeg, client: clients.tts }),
+      previewRenderer: PreviewRenderer.fromObject({ ffmpeg, storage, windowSeconds: configuration.get('previewWindowSeconds') }),
       patcher: AudioPatcher.fromObject(), assembler: MovieAssembler.fromObject({ ffmpeg }),
       referenceBuilder: VoiceReferenceBuilder.fromObject({ ffmpeg, storage, sampleRate: configuration.get('referenceSampleRate'),
         padSeconds: configuration.get('referencePadSeconds'), gapSeconds: configuration.get('referenceGapSeconds'), fadeSeconds: configuration.get('referenceFadeSeconds') }),
@@ -54,6 +58,8 @@ export class Orchestrator {
   async waitForIdle() { await this.#running?.catch(() => {}); }
   executeMessage(message, onEvent) { return this.execute(message.operation, message.data.toObject(), message.requestId, onEvent); }
   async execute(operation, data, requestId, onEvent = () => {}) {
+    if (operation === 'transcript.get') { this.#requireWorkspace(data.work); return this.#studioSnapshot(); }
+    if (operation === 'transcript.preview') { this.#requireWorkspace(data.work); return this.#services.previewRenderer.render(this.#title, data.time); }
     if (operation === 'library.list') return { ...await this.#library.list(), selectedWork: this.#title?.work ?? null };
     if (operation === 'title.get') return this.snapshot(data);
     if (this.#active) throw Object.assign(new Error('Another operation is running'), { code: 'BUSY', retry: true });
@@ -86,6 +92,7 @@ export class Orchestrator {
       return this.snapshot();
     }
     if (!this.#title) throw new Error('Open a title workspace first');
+    if (operation.startsWith('transcript.')) return this.#executeTranscript(operation, data, requestId, onEvent);
     const attempt = await this.#title.begin(requestId, operation);
     onEvent({ phase: 'starting' });
     try {
@@ -96,17 +103,19 @@ export class Orchestrator {
     } catch (error) { await this.#title.finish(attempt, {}, error); throw error; }
   }
   async #transcript(title = this.#title) {
-    const { transcript, corrections } = title.artifacts;
+    const { transcript, corrections, studioTranscript } = title.artifacts;
+    if (studioTranscript) return TranscriptCorrections.loadWorking(studioTranscript, this.#storage);
     if (!transcript) throw new Error('Transcribe or import a transcript first');
     return this.#services.transcriber.load(transcript, corrections);
   }
   async #edits(title = this.#title) {
     const path = title.artifacts.edits;
     if (!path) throw new Error('Plan edits first');
-    return Edits.fromObject(await this.#storage.readJson(path)).reconcile(await this.#transcript(title));
+    const edits = Edits.fromObject(await this.#storage.readJson(path));
+    return title.artifacts.studioTranscript ? edits : edits.reconcile(await this.#transcript(title));
   }
   #source() {
-    return { transcriptPath: this.#title.artifacts.transcript,
+    return { transcriptPath: this.#title.artifacts.studioTranscript ?? this.#title.artifacts.transcript,
       correctionsPath: this.#title.artifacts.corrections, correctionsRequired: Boolean(this.#title.artifacts.corrections) };
   }
   #reference(id) {
@@ -117,13 +126,15 @@ export class Orchestrator {
   async #patchSignature(title = this.#title) {
     const edits = await this.#edits(title);
     const { dubs } = await this.#storage.readJson(title.artifacts.dubs);
-    edits.assertDubs(dubs);
+    const ignoreSections = title.artifacts.studioTranscript ? (await this.#transcript(title)).ignoreSections : [];
+    edits.assertDubs(dubs, ignoreSections);
     return createHash('sha256').update(JSON.stringify([edits.approved().map(edit => Edits.editFingerprint(edit)), dubs])).digest('hex');
   }
   async #perform(operation, data, directory, onEvent) {
     const artifacts = this.#title.artifacts;
     const path = name => join(directory, name);
     const get = name => { if (!artifacts[name]) throw new Error(`Missing ${name}; run its stage first`); return artifacts[name]; };
+    if (artifacts.studioTranscript && ['title.correct', 'title.transcribe', 'title.import'].includes(operation)) throw new Error('Use the Studio Transcript view to change this working transcript');
     switch (operation) {
       case 'title.extract': {
         const info = await this.#services.extractor.extract(this.#title.input, path('original.wav'), path('dialogue.wav'), this.#title.track);
@@ -259,8 +270,72 @@ export class Orchestrator {
     }
     return { title: record, transcript, edits, dubs, outputCurrent };
   }
-  async mediaPath(key, id) {
+  #requireWorkspace(work) {
+    if (!this.#title || resolve(work) !== this.#title.work) throw new Error('The selected title changed. Reopen it before continuing.');
+  }
+  async #workingTranscript() {
+    if (this.#title.artifacts.studioTranscript) return TranscriptCorrections.loadWorking(this.#title.artifacts.studioTranscript, this.#storage);
+    const { duration } = await this.#services.previewRenderer.info(this.#title);
+    return Transcript.forStudio({ duration, transcript: this.#title.artifacts.transcript ? await this.#transcript() : null });
+  }
+  async #studioSnapshot() {
+    const transcript = await this.#workingTranscript();
+    const lastOperation = this.#title.toObject().operations.at(-1);
+    return { title: { work: this.#title.work, name: this.#title.toObject().name }, transcript: transcript.toStudioObject(),
+      hasTranscript: Boolean(this.#title.artifacts.transcript || transcript.segments.length), hasBackup: Boolean(this.#title.artifacts.transcriptBackup),
+      lastError: lastOperation?.operation.startsWith('transcript.') && ['failed', 'interrupted'].includes(lastOperation.state) ? lastOperation.error : null,
+      active: this.#active?.operation.startsWith('transcript.') ? this.#active.operation : null };
+  }
+  async #executeTranscript(operation, data, requestId, onEvent) {
+    this.#requireWorkspace(data.work);
+    const before = await this.#workingTranscript();
+    if (data.revision !== before.revision) throw Object.assign(new Error('The transcript changed in another request. Reload it before editing.'), { code: 'REVISION_CONFLICT' });
+    const artifacts = this.#title.artifacts;
+    const edits = artifacts.edits ? await this.#storage.readJson(artifacts.edits) : { edits: [] };
+    const dubs = artifacts.dubs ? await this.#storage.readJson(artifacts.dubs) : { dubs: [] };
+    let after;
+    if (operation === 'transcript.change') after = before.changed(data.change);
+    else if (operation === 'transcript.restore') {
+      if (!artifacts.transcriptBackup) throw new Error('No previous transcript is available');
+      after = await TranscriptCorrections.loadWorking(artifacts.transcriptBackup, this.#storage);
+      after.revision = before.revision + 1;
+    } else if (operation === 'transcript.transcribe') {
+      if ((artifacts.transcript || before.segments.length) && !data.replace) throw new Error('Confirm replacement of the current transcript first');
+      after = Transcript.forStudio({ duration: before.duration });
+      after.ignoreSections = structuredClone(before.ignoreSections); after.revision = before.revision + 1;
+    } else throw new Error('Unknown transcript operation');
+    const dependencies = this.#services.corrector.prepareWorkingChange(before, after, edits, dubs, data.confirmClear);
+    const attempt = await this.#title.begin(requestId, operation), path = name => join(attempt.directory, name);
+    onEvent({ phase: 'starting' });
+    try {
+      if (operation === 'transcript.transcribe') {
+        const generated = await this.#services.transcriber.transcribeRegions({ title: this.#title, duration: before.duration, ignoreSections: before.ignoreSections,
+          directory: attempt.directory, ffmpeg: this.#ffmpeg,
+          options: { lang: this.#config.get('language'), model: this.#config.get('sttModel'), batch: this.#config.get('batchSize') }, onEvent });
+        after = Transcript.forStudio({ transcript: generated, duration: before.duration });
+        after.ignoreSections = structuredClone(before.ignoreSections); after.revision = before.revision + 1; after.validateStudio();
+      }
+      const next = { ...artifacts, studioTranscript: path('working-transcript.json') };
+      await TranscriptCorrections.saveWorking(next.studioTranscript, after, this.#storage);
+      if (operation === 'transcript.transcribe') {
+        if (artifacts.transcript || before.segments.length) { next.transcriptBackup = path('previous-transcript.json'); await TranscriptCorrections.saveWorking(next.transcriptBackup, before, this.#storage); }
+        next.transcript = path('transcript.json');
+      }
+      if (artifacts.edits) { next.edits = path('edits.json'); await this.#storage.writeJson(next.edits, dependencies.edits); }
+      if (artifacts.dubs) { next.dubs = path('dubs.json'); await this.#storage.writeJson(next.dubs, dependencies.dubs); }
+      if (dependencies.cleared) for (const key of ['patchRecord', 'patchedAudio', 'output', 'outputRecord']) delete next[key];
+      delete next.corrections;
+      await this.#title.finish(attempt, { artifacts: next });
+      onEvent({ phase: 'saved' });
+      return { ...await this.#studioSnapshot(), active: null, warning: dependencies.warning };
+    } catch (error) { await this.#title.finish(attempt, {}, error); throw error; }
+  }
+  async mediaPath(key, id, work) {
     if (!this.#title) return null;
+    if (key === 'preview') {
+      if (work !== this.#title.work || typeof id !== 'string' || !/^original-\d+-\d+-\d+-\d+-\d+$/.test(id)) return null;
+      return join(this.#title.work, 'previews', `${id}.mp4`);
+    }
     if (key === 'source') return this.#title.input;
     if (key === 'reference') return this.#title.references.find(item => item.id === id)?.path ?? null;
     if (key === 'dub') {

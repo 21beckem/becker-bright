@@ -41,6 +41,14 @@ The first server-controlled workflow is implemented. `npm start` (also `begin.ba
 
 The processing code also still points to `old-scripts/swears.json` and `old-scripts/topics.txt`. Those are active configuration data, despite the folder name. Move them to an application configuration location with compatibility handling when revising the filter configuration; retiring the old executable scripts does not yet make the whole directory unused.
 
+## Studio Transcript implementation
+
+After owner verification of Library, the owner approved Original Transcript with word-anchored segment extents, non-overlapping words, expandable one-word segments, and manual addition/removal of word blocks (no automatic split when typing spaces in a word field). The approved objects and current command contracts are recorded in architecture.md and the protocol README.
+
+Studio now supports original preview windows, a shared timeline/playback controller, manual words/segments/ignore regions, autosave with revision checks, transcription of non-ignored regions, confirmed replacement, and restoring one previous working transcript. The original media and raw recognition artifacts are retained. Confirmed upstream dependency clearing removes affected active edit/dub records without a recovery UI; this supersedes the earlier stale-approval workflow for Studio-owned transcripts. Legacy correction commands remain available for older workspaces.
+
+Automated integration checks use real FFmpeg/FFprobe and fake recognition. Browser checks exercise manual creation/timing, empty-segment entry, original-time seeking between preview windows, recognition through a fake speech WebSocket service, replacement/restore, and reload persistence. Actual model recognition quality and full-film playback still require the owner's manual test. No emotion-transfer or dubbing fitting capability is added by this view.
+
 ## Research note
 
 The upstream [Chatterbox README](https://github.com/resemble-ai/chatterbox) documents CFG and exaggeration tuning and notes that higher exaggeration can accelerate speech. These controls justify a focused listening experiment; they do not establish reliable reproduction of this movie's shouted delivery. Verify against the installed model version when implementing experiments.

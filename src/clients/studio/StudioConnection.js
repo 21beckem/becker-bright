@@ -10,9 +10,11 @@ export class StudioConnection {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
       const pending = this.#pending.get(message.id);
-      if (!pending || message.op !== pending.operation || !['res', 'err'].includes(message.t)) return;
+      if (!pending || message.op !== pending.operation) return;
+      if (message.t === 'evt') { pending.onProgress?.(message.d); return; }
+      if (!['res', 'err'].includes(message.t)) return;
       clearTimeout(pending.timer); this.#pending.delete(message.id);
-      if (message.t === 'err') pending.reject(new Error(message.d.msg));
+      if (message.t === 'err') pending.reject(Object.assign(new Error(message.d.msg), { code: message.d.code }));
       else pending.resolve(message.d.result);
     });
     this.#socket.addEventListener('close', () => {
@@ -25,15 +27,15 @@ export class StudioConnection {
     });
     this.#socket.addEventListener('error', () => this.#socket.close());
   }
-  request(operation, data = {}) {
+  request(operation, data = {}, { onProgress, timeoutMs = 60000 } = {}) {
     if (this.#socket?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('The server is disconnected. Wait for reconnection and try again.'));
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = timeoutMs ? setTimeout(() => {
         this.#pending.delete(id);
         reject(new Error('The server has not replied yet. The operation may still complete; refresh before retrying.'));
-      }, 60000);
-      this.#pending.set(id, { resolve, reject, timer, operation });
+      }, timeoutMs) : null;
+      this.#pending.set(id, { resolve, reject, timer, operation, onProgress });
       this.#socket.send(JSON.stringify({ v: 1, id, t: 'req', op: operation, d: data }));
     });
   }

@@ -12,9 +12,10 @@ import { ProtocolMessage } from './models/ProtocolMessage.js';
 
 const operations = new Set(['app.status', 'title.open', 'title.get', 'title.extract', 'title.transcribe', 'title.import',
   'title.plan', 'title.correct', 'title.reference', 'title.review', 'title.dub', 'title.patch', 'title.assemble',
-  'library.list', 'library.inspect', 'library.add', 'library.open']);
+  'library.list', 'library.inspect', 'library.add', 'library.open',
+  'transcript.get', 'transcript.change', 'transcript.transcribe', 'transcript.restore', 'transcript.preview']);
 
-const studioFiles = new Map(['index.html', 'studio.css', 'StudioApplication.js', 'StudioConnection.js', 'LibraryView.js'].map(name => [`/${name}`, name]));
+const studioFiles = new Map(['index.html', 'studio.css', 'StudioApplication.js', 'StudioConnection.js', 'LibraryView.js', 'TranscriptView.js', 'Timeline.js', 'PlaybackController.js'].map(name => [`/${name}`, name]));
 
 export class ApplicationServer {
   #config; #orchestrator; #processes; #communication; #http; #ws; #closing = false; #startupError = null;
@@ -77,14 +78,14 @@ export class ApplicationServer {
       if (!operations.has(operation)) throw Object.assign(new Error('Unknown application operation'), { code: 'UNKNOWN_OPERATION' });
       try { this.#communication.validate(value); } catch { throw Object.assign(new Error('Invalid command payload; see app.schema.json'), { code: 'INVALID_MESSAGE' }); }
       if (value.t !== 'req') throw Object.assign(new Error('Only requests are accepted'), { code: 'INVALID_MESSAGE' });
-      if (this.#closing || (this.#orchestrator.active && !['app.status', 'title.get', 'library.list'].includes(operation))) throw Object.assign(new Error('The server is busy; wait for the current operation'), { code: 'BUSY', retry: true });
+      if (this.#closing || (this.#orchestrator.active && !['app.status', 'title.get', 'library.list', 'transcript.get', 'transcript.preview'].includes(operation))) throw Object.assign(new Error('The server is busy; wait for the current operation'), { code: 'BUSY', retry: true });
       this.#send(connection, id, 'ack', operation, {});
       const result = operation === 'app.status'
         ? { active: this.#orchestrator.active, services: await this.#processes.status(), startupError: this.#startupError }
         : await this.#orchestrator.executeMessage(this.#communication.parse(raw), event => this.#send(connection, id, 'evt', operation, event));
       this.#send(connection, id, 'res', operation, { result });
     } catch (error) {
-      const allowedCodes = ['INVALID_MESSAGE', 'UNSUPPORTED_VERSION', 'UNKNOWN_OPERATION', 'BUSY', 'INPUT_NOT_FOUND', 'OUTPUT_NOT_ALLOWED', 'PROCESSING_FAILED'];
+      const allowedCodes = ['INVALID_MESSAGE', 'UNSUPPORTED_VERSION', 'UNKNOWN_OPERATION', 'BUSY', 'INPUT_NOT_FOUND', 'OUTPUT_NOT_ALLOWED', 'PROCESSING_FAILED', 'DEPENDENCIES_EXIST', 'REVISION_CONFLICT'];
       const code = allowedCodes.includes(error.code) ? error.code : error.code === 'ENOENT' ? 'INPUT_NOT_FOUND' : 'PROCESSING_FAILED';
       this.#send(connection, id, 'err', operation, { code, msg: error.message, retry: Boolean(error.retry) });
     }
@@ -106,11 +107,11 @@ export class ApplicationServer {
       const content = await readFile(new URL(`../../clients/studio/${studioFile}`, import.meta.url));
       const type = studioFile.endsWith('.css') ? 'text/css' : studioFile.endsWith('.js') ? 'text/javascript' : 'text/html';
       response.setHeader('Content-Type', `${type}; charset=utf-8`);
-      response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+      response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
       response.end(request.method === 'HEAD' ? undefined : content); return;
     }
     if (url.pathname !== '/media') { response.writeHead(404); response.end(); return; }
-    const path = await this.#orchestrator.mediaPath(url.searchParams.get('key'), url.searchParams.get('id'));
+    const path = await this.#orchestrator.mediaPath(url.searchParams.get('key'), url.searchParams.get('id'), url.searchParams.get('work'));
     if (!path) { response.writeHead(404); response.end(); return; }
     const info = await stat(path);
     if (!info.isFile()) { response.writeHead(404); response.end(); return; }

@@ -9,6 +9,28 @@ export class TranscriptCorrector {
   constructor(storage) { this.#storage = storage; }
   static fromObject({ storage = Storage.fromObject() } = {}) { return new TranscriptCorrector(storage); }
 
+  prepareWorkingChange(before, after, edits, dubs, confirmClear = false) {
+    const changedSegments = new Set([...before.segments, ...after.segments].filter(segment => {
+      const old = before.segments.find(item => item.id === segment.id), next = after.segments.find(item => item.id === segment.id);
+      return !old || !next || JSON.stringify(old) !== JSON.stringify(next);
+    }).map(segment => segment.id));
+    const oldWords = new Map(before.segments.flatMap(segment => segment.words).map(word => [word.id, word]));
+    const newWords = new Map(after.segments.flatMap(segment => segment.words).map(word => [word.id, word]));
+    const changedWords = new Set([...oldWords.keys(), ...newWords.keys()].filter(id => JSON.stringify(oldWords.get(id)) !== JSON.stringify(newWords.get(id))));
+    const affected = edits.edits.filter(edit => Array.isArray(edit.wordIds) && edit.wordIds.length
+      ? edit.wordIds.some(id => changedWords.has(id)) : changedSegments.has(edit.segmentId));
+    const removedIds = new Set(affected.map(edit => edit.id));
+    const removedDubs = dubs.dubs.filter(dub => removedIds.has(dub.editId) || (!edits.edits.some(edit => edit.id === dub.editId) && changedSegments.has(dub.segmentId)));
+    if ((affected.length || removedDubs.length) && !confirmClear) {
+      const error = new Error(`This change removes ${affected.length} dependent edit(s) and ${removedDubs.length} dub(s). This cannot be undone. Continue?`);
+      error.code = 'DEPENDENCIES_EXIST'; throw error;
+    }
+    return { edits: { ...edits, edits: edits.edits.filter(edit => !removedIds.has(edit.id)) },
+      dubs: { ...dubs, dubs: dubs.dubs.filter(dub => !removedDubs.includes(dub)) },
+      cleared: affected.length + removedDubs.length,
+      warning: changedSegments.size && dubs.dubs.length ? 'Transcript changed. Check any other dubs or voice references that use this dialogue.' : null };
+  }
+
   async correct({ sourcePath, correctionsPath, changes, editsPath, dubsPath }) {
     const paths = [sourcePath, correctionsPath, editsPath, dubsPath].filter(Boolean);
     for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {

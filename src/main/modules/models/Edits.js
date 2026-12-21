@@ -42,11 +42,12 @@ export class Edits {
   static editFingerprint(edit) {
     return createHash('sha256').update(JSON.stringify([edit.id, edit.segmentId, edit.start, edit.end, edit.replacement, edit.reference ?? null, edit.sourceFingerprint ?? null])).digest('hex');
   }
-  assertDubs(dubs) {
+  assertDubs(dubs, ignoreSections = []) {
     const approved = this.approved();
     for (const dub of dubs) {
       const edit = approved.find(item => item.id === dub.editId);
       if (!edit || dub.stale || !dub.editFingerprint || dub.editFingerprint !== Edits.editFingerprint(edit)) throw new Error(`Dub ${dub.editId} is stale or unverified; review and regenerate it`);
+      if (ignoreSections.some(section => dub.start < section.end && dub.start + dub.duration > section.start)) throw new Error('A dub overlaps an ignored region; adjust or remove it before patching');
     }
     for (const edit of approved) if (!dubs.some(dub => dub.editId === edit.id)) throw new Error(`Missing dub for approved edit ${edit.id}`);
   }

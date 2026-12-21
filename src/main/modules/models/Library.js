@@ -44,7 +44,7 @@ export class Library {
         summary.status = operation.state === 'running' ? 'Processing' : operation.state === 'failed' ? 'Processing failed' : 'Processing interrupted';
         summary.issue = operation.error ?? null;
       } else {
-        const stages = [['output', 'Export available'], ['dubs', 'Dubs available'], ['edits', 'Edits available'], ['transcript', 'Transcript available'], ['originalAudio', 'Audio extracted']];
+        const stages = [['output', 'Export available'], ['dubs', 'Dubs available'], ['edits', 'Edits available'], ['studioTranscript', 'Transcript available'], ['transcript', 'Transcript available'], ['originalAudio', 'Audio extracted']];
         const stage = stages.find(([key]) => record.artifacts[key]);
         summary.status = stage ? stage[1] : 'Not started';
         if (stage && !await this.#storage.exists(record.artifacts[stage[0]])) { summary.status = 'Artifact unavailable'; summary.issue = `The saved ${stage[0]} artifact is missing.`; }

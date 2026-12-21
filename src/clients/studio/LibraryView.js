@@ -1,7 +1,8 @@
 export class LibraryView {
-  #root; #request; #titles = []; #selectedWork = null; #connected = false; #busy = false; #inspectedPath = null;
-  constructor(root, request) { this.#root = root; this.#request = request; this.#bind(); }
-  static fromObject({ root, request }) { return new LibraryView(root, request); }
+  #root; #request; #onOpen; #titles = []; #selectedWork = null; #connected = false; #busy = false; #inspectedPath = null;
+  constructor(root, request, onOpen) { this.#root = root; this.#request = request; this.#onOpen = onOpen; this.#bind(); }
+  static fromObject({ root, request, onOpen = () => {} }) { return new LibraryView(root, request, onOpen); }
+  get selectedWork() { return this.#selectedWork; }
   #element(id) { return this.#root.querySelector(`#${id}`); }
   #bind() {
     this.#element('show-add').addEventListener('click', () => { this.#element('add-panel').hidden = false; this.#element('video-path').focus(); });
@@ -56,7 +57,7 @@ export class LibraryView {
     this.#root.querySelectorAll('.requires-connection').forEach(button => { button.disabled = !this.#connected || this.#busy; });
     this.#element('add-fields').disabled = !this.#connected || this.#busy;
     this.#element('add-submit').disabled ||= this.#mode() === 'video' && !this.#inspectedPath;
-    this.#root.querySelectorAll('.open-title').forEach(button => { button.disabled = !this.#connected || this.#busy; });
+    this.#root.querySelectorAll('.open-title, .open-title-view').forEach(button => { button.disabled = !this.#connected || this.#busy; });
     this.#element('close-add').disabled = this.#busy;
   }
   setConnected(connected) {
@@ -91,6 +92,7 @@ export class LibraryView {
         this.#selectedWork = result.title.work;
         this.#titles = this.#titles.map(item => item.id === title.id ? result.title : item);
         this.#render(); this.#notice(`Opened ${result.title.name}.`);
+        await this.#onOpen(result.title.work);
       }); });
       name.append(button);
       const status = document.createElement('td'), badge = document.createElement('span');
@@ -115,6 +117,8 @@ export class LibraryView {
     }
     body.append(list);
     if (title.issue) { const issue = document.createElement('p'); issue.className = 'detail-warning'; issue.textContent = title.issue; body.append(issue); }
-    const next = document.createElement('p'); next.className = 'detail-note'; next.textContent = 'Workspace selected. Transcript editing is the next Studio milestone.'; body.append(next);
+    const next = document.createElement('button'); next.className = 'primary open-title-view'; next.textContent = 'Open transcript';
+    next.disabled = !this.#connected || this.#busy;
+    next.addEventListener('click', () => { void this.#onOpen(title.work); }); body.append(next);
   }
 }

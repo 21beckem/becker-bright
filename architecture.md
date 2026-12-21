@@ -62,6 +62,18 @@ For later views, the owner chose server-rendered preview windows using the same 
 
 ### Node.js application
 
+The owner subsequently approved the Original Transcript milestone and these extensions:
+
+- **Transcript** represents the working words, stable identities, segments, and ignore sections. It validates word overlap and ownership, anchors nonempty segment extents to words, and applies editing operations to a new validated instance.
+- **TranscriptCorrections** retains legacy corrections and provides Storage-backed loading/saving of Studio working snapshots (`schema_version: 2`). Title's `studioTranscript` artifact points to the current working snapshot. Original STT artifacts are retained. Older workspaces are adapted on opening without rewriting their original files; estimated timings are flagged.
+- **TranscriptCorrector** computes affected edits/dubs before a Studio mutation. Confirmed dependency removal is scoped; legacy records without word identities use their segment dependency. Independent word edits remain. There is no restore flow for cleared edits/dubs.
+- **Transcriber** extracts and recognizes non-ignored audio regions and maps all times back into original movie coordinates, using the unchanged Python STT contract.
+- **TranscriptView** owns tools, inspector, autosave presentation, and transcription/restore interaction. **Timeline** owns reusable drawing, selection, scrolling/zoom, dragging, and playhead display. **PlaybackController** owns preview playback, original-time translation, window transitions, and prefetch. **PreviewRenderer** creates cached original MP4 windows through FFmpeg and Storage. These are original-material previews; edited-composition rendering remains part of the later Dub milestone.
+
+The Orchestrator validates workspace/revision, delegates model operations and services, writes attempt artifacts, and atomically commits current artifact pointers through Title. Studio transcript mutations use the existing one-mutation guard; read and independent original-preview requests remain available. Re-transcription commits only after recognition and validation succeed and saves one previous working transcript for explicit restoration. UI undo history is not persisted. Editing/re-transcribing through the older correction/import commands is rejected once Studio owns that working transcript.
+
+Transcript requests use the existing application envelope/schema. `work` identifies the expected active workspace, `revision` detects concurrent changes, `change` names a validated editing operation, `confirmClear` explicitly allows dependent-record removal, and `replace` explicitly allows re-transcription over existing work. Local application error codes `DEPENDENCIES_EXIST` and `REVISION_CONFLICT` do not change Python error contracts. See the protocol README for command details.
+
 - **Configuration** loads settings and supplies them to factories. Paths, model choices, enabled filter categories, and service connection settings belong in configuration rather than being scattered through command-line arguments or modules.
 - **Storage** owns filesystem operations and the layout of each title workspace. It receives its settings from Configuration. Persisted data objects use Storage rather than reaching into the filesystem themselves.
 - **Persisted data classes** represent each kind of state stored on disk. A title has child data objects for its manifest, transcript, edits, reports, and output information as needed. Each object loads its own state and saves its own changes through Storage.
