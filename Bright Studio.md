@@ -12,7 +12,8 @@ The original movie is always preserved. Changes and their settings remain visibl
 
 - Views 2–4 include a video preview and a real-time playhead moving over the timeline during playback.
 - Where applicable, an original/new audio toggle allows comparison at the same playback position.
-- Preview plays the current composition against the movie before any final patch or export is required.
+- Preview uses server-rendered windows of the current composition before any final patch or export is required. Preview and export must use the same audio-composition behavior.
+- Dub placement determines original-dialogue suppression. At each instant, dub opacity and original-dialogue opacity are complementary: for example, 40% dub means 60% original dialogue. Outside dub blocks the original dialogue is full. Covering the intended words is the user's responsibility.
 - The user can move between source correction, wording changes, and dub adjustment.
 - Segment colors consistently identify related original words, segments, and edits.
 - The studio assumes every existing edit is approved when generation is requested. There is no separate approval gate and the system does not stop the user to enforce review. Reviewing the result is the user's responsibility.
@@ -49,9 +50,9 @@ The user can:
 - Precisely trim word start and end times.
 - Add segments and resize them, including separating multiple speakers initially recognized in one segment.
 
-Every word belongs to exactly one segment. Segment edges snap to word starts and ends; segment resizing does not need fine timing control. A segment spans from the start of its first word to the end of its last word. Changing the timing of a boundary word updates the segment's displayed extent.
+Every word belongs to exactly one segment, but a segment may have no words. A new word wholly inside an existing segment belongs to that segment. Creating a word outside existing segments also creates a segment with the same extent. Segments can be merged by dragging them over one another; words must never become orphaned. Segment edges snap to word boundaries. Exact behavior when a new word crosses existing segment boundaries remains to be specified.
 
-The exact handling of words displaced by segment resizing remains to be specified. Moving them into a neighboring segment was proposed; words must never become orphaned.
+Upstream changes warn before clearing dependent downstream work. After confirmation, remove that dependent work without a recovery feature. Clearing remains scoped to dependencies; unrelated work is preserved. The original movie remains untouched. This does not remove the separate requirement for a recoverable transcript version when explicitly replacing a transcript by re-transcribing.
 
 ## 3. Edit view
 
@@ -107,9 +108,9 @@ Overlapping neighborhoods should merge. Separate neighborhoods have visible brea
 - There is no automatic or bulk dub button: references must be selected for the edits first.
 - Each edit block has a generate / regenerate icon and a reference-pencil icon.
 - Generation creates a dub block above the edited span.
-- Regeneration replaces the block's audio source while preserving its placement and adjustments where possible.
+- Regeneration creates a new take and fits it afresh using the configured fitting option, rather than carrying adjustments over from the previous take.
 - Keep previous takes available for comparison and selection. Repeated generation must not destroy a take the user wants to keep.
-- If a new recording cannot support existing trim settings, show the issue for adjustment rather than silently changing the result.
+- Each take retains its own arrangement and adjustments. Selecting a previous take restores that take's arrangement.
 
 ### Dub blocks and tools
 
@@ -193,8 +194,9 @@ First compare references using full-line generation and extraction; then compare
 
 ## Remaining planning work
 
-- Create annotated screen layouts and settle interaction details before backend integration.
-- Define displaced-word behavior during segment resizing, transcript text-to-word editing behavior, and ignore-boundary interactions.
-- Define exact word-snap targets, source extension limits, and fitting controls.
-- Define how later transcript or edit changes flag existing dubs for attention while preserving selected audio and settings.
+- Implement and verify one view at a time, starting with Library.
+- Use the annotated layouts as the interaction direction; settle remaining boundary cases before the corresponding view is implemented.
+- Define new-word behavior across existing segment boundaries and any remaining segment/ignore-boundary cases.
+- Define fitting controls and server-rendered preview-window behavior in detail before implementing playback and dubbing.
+- Define dependency-scoped clearing without recovery for upstream changes; retain the separate named-reference change behavior described above.
 - Agree on object responsibilities and structural changes with the owner before implementation.
