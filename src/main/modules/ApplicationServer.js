@@ -13,9 +13,9 @@ import { ProtocolMessage } from './models/ProtocolMessage.js';
 const operations = new Set(['app.status', 'title.open', 'title.get', 'title.extract', 'title.transcribe', 'title.import',
   'title.plan', 'title.correct', 'title.reference', 'title.review', 'title.dub', 'title.patch', 'title.assemble',
   'library.list', 'library.inspect', 'library.add', 'library.open',
-  'transcript.get', 'transcript.change', 'transcript.transcribe', 'transcript.restore', 'transcript.preview']);
+  'transcript.get', 'transcript.change', 'transcript.transcribe', 'transcript.restore', 'transcript.preview', 'edits.get', 'edits.change', 'edits.plan']);
 
-const studioFiles = new Map(['index.html', 'studio.css', 'StudioApplication.js', 'StudioConnection.js', 'LibraryView.js', 'TranscriptView.js', 'Timeline.js', 'PlaybackController.js'].map(name => [`/${name}`, name]));
+const studioFiles = new Map(['index.html', 'studio.css', 'StudioApplication.js', 'StudioConnection.js', 'LibraryView.js', 'TranscriptView.js', 'Timeline.js', 'PlaybackController.js', 'EditView.js', 'Utils.js'].map(name => [`/${name}`, name]));
 
 export class ApplicationServer {
   #config; #orchestrator; #processes; #communication; #http; #ws; #closing = false; #startupError = null;
@@ -78,7 +78,7 @@ export class ApplicationServer {
       if (!operations.has(operation)) throw Object.assign(new Error('Unknown application operation'), { code: 'UNKNOWN_OPERATION' });
       try { this.#communication.validate(value); } catch { throw Object.assign(new Error('Invalid command payload; see app.schema.json'), { code: 'INVALID_MESSAGE' }); }
       if (value.t !== 'req') throw Object.assign(new Error('Only requests are accepted'), { code: 'INVALID_MESSAGE' });
-      if (this.#closing || (this.#orchestrator.active && !['app.status', 'title.get', 'library.list', 'transcript.get', 'transcript.preview'].includes(operation))) throw Object.assign(new Error('The server is busy; wait for the current operation'), { code: 'BUSY', retry: true });
+      if (this.#closing || (this.#orchestrator.active && !['app.status', 'title.get', 'library.list', 'transcript.get', 'transcript.preview', 'edits.get'].includes(operation))) throw Object.assign(new Error('The server is busy; wait for the current operation'), { code: 'BUSY', retry: true });
       this.#send(connection, id, 'ack', operation, {});
       const result = operation === 'app.status'
         ? { active: this.#orchestrator.active, services: await this.#processes.status(), startupError: this.#startupError }

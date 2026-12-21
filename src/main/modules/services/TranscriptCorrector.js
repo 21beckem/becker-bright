@@ -17,15 +17,20 @@ export class TranscriptCorrector {
     const oldWords = new Map(before.segments.flatMap(segment => segment.words).map(word => [word.id, word]));
     const newWords = new Map(after.segments.flatMap(segment => segment.words).map(word => [word.id, word]));
     const changedWords = new Set([...oldWords.keys(), ...newWords.keys()].filter(id => JSON.stringify(oldWords.get(id)) !== JSON.stringify(newWords.get(id))));
-    const affected = edits.edits.filter(edit => Array.isArray(edit.wordIds) && edit.wordIds.length
-      ? edit.wordIds.some(id => changedWords.has(id)) : changedSegments.has(edit.segmentId));
+    const affected = edits.edits.filter(edit => {
+      if (edit.scope === 'segment' || !Array.isArray(edit.wordIds) || !edit.wordIds.length) return changedSegments.has(edit.segmentId);
+      const segment = after.segments.find(segment => segment.id === edit.segmentId);
+      if (!segment || edit.wordIds.some(id => changedWords.has(id))) return true;
+      const positions = edit.wordIds.map(id => segment.words.findIndex(word => word.id === id));
+      return positions.some((position, index) => position < 0 || position !== positions[0] + index);
+    });
     const removedIds = new Set(affected.map(edit => edit.id));
     const removedDubs = dubs.dubs.filter(dub => removedIds.has(dub.editId) || (!edits.edits.some(edit => edit.id === dub.editId) && changedSegments.has(dub.segmentId)));
     if ((affected.length || removedDubs.length) && !confirmClear) {
       const error = new Error(`This change removes ${affected.length} dependent edit(s) and ${removedDubs.length} dub(s). This cannot be undone. Continue?`);
       error.code = 'DEPENDENCIES_EXIST'; throw error;
     }
-    return { edits: { ...edits, edits: edits.edits.filter(edit => !removedIds.has(edit.id)) },
+    return { edits: { ...edits, ...(edits.schema_version === 2 ? { revision: edits.revision + 1, planningWarnings: (edits.planningWarnings ?? []).filter(warning => warning.wordIds?.length ? !warning.wordIds.some(id => changedWords.has(id)) : !changedSegments.has(warning.segmentId)) } : {}), edits: edits.edits.filter(edit => !removedIds.has(edit.id)) },
       dubs: { ...dubs, dubs: dubs.dubs.filter(dub => !removedDubs.includes(dub)) },
       cleared: affected.length + removedDubs.length,
       warning: changedSegments.size && dubs.dubs.length ? 'Transcript changed. Check any other dubs or voice references that use this dialogue.' : null };

@@ -1,5 +1,6 @@
 import { Timeline } from './Timeline.js';
 import { PlaybackController } from './PlaybackController.js';
+import { Utils } from './Utils.js';
 
 export class TranscriptView {
   #root; #request; #timeline; #playback; #state; #work; #selection; #connected = false; #transcribing = false;
@@ -12,10 +13,7 @@ export class TranscriptView {
     this.#playback = PlaybackController.fromObject({ video: this.#el('transcript-video'), request,
       onTime: (time, playing) => { this.#timeline.setTime(time, playing); this.#el('movie-position').textContent = this.#format(time); this.#el('play-preview').textContent = playing ? 'Pause' : 'Play'; },
       onStatus: (message, error = false) => { this.#el('preview-status').textContent = message; this.#el('preview-status').classList.toggle('error-text', error); } });
-    this.#el('play-preview').addEventListener('click', () => { void this.#playback.toggle(); });
-    this.#el('back-preview').addEventListener('click', () => { void this.#playback.seek(this.#playback.time - 5); });
-    this.#el('forward-preview').addEventListener('click', () => { void this.#playback.seek(this.#playback.time + 5); });
-    this.#el('seek-form').addEventListener('submit', event => { event.preventDefault(); void this.#playback.seek(Number(this.#el('seek-seconds').value)); });
+    Utils.bindPlaybackControls(root, this.#playback);
     this.#el('zoom-in').addEventListener('click', () => this.#timeline.zoom(1.5));
     this.#el('zoom-out').addEventListener('click', () => this.#timeline.zoom(1 / 1.5));
     this.#el('zoom-fit').addEventListener('click', () => this.#timeline.fit());
@@ -105,8 +103,7 @@ export class TranscriptView {
     if (this.#transcribing) this.#poll = setTimeout(() => { void this.reload(); }, 2500);
   }
   #notice(message, error = false) {
-    const element = this.#el('transcript-notice'); element.textContent = message; element.hidden = false;
-    element.classList.toggle('error', error); element.setAttribute('role', error ? 'alert' : 'status');
+    Utils.notice(this.#el('transcript-notice'), message, error);
   }
   #schedule(change, waitForBlur = false) {
     clearTimeout(this.#timer); this.#draftChange = change; this.#el('transcript-save').textContent = 'Unsaved changes';
@@ -241,5 +238,5 @@ export class TranscriptView {
     } catch (error) { this.#notice(error.message, true); this.#el('transcript-save').textContent = 'Processing failed'; }
     finally { this.#transcribing = false; this.#controls(); }
   }
-  #format(time) { return `${String(Math.floor(time / 60)).padStart(2, '0')}:${(time % 60).toFixed(3).padStart(6, '0')}`; }
+  #format(time) { return Utils.movieTime(time); }
 }

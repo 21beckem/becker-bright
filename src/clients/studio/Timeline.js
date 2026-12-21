@@ -1,10 +1,11 @@
 export class Timeline {
-  #scroll; #canvas; #spacer; #context; #onSelect; #onCreate; #onChange; #onSeek;
+  #scroll; #canvas; #spacer; #context; #onSelect; #onCreate; #onChange; #onSeek; #onEdit; #mode; #owners = new Map(); #segments = new Map(); #wordSegments = new Map();
   #data = { segments: [], ignoreSections: [], duration: 1 }; #scale = 65; #time = 0; #selected = null; #drag = null; #hits = []; #disabled = false; #hover = null;
   #palette = ['#cfe8ff', '#d9eff0', '#e8e0ff', '#ffe8bd', '#ffdfdf', '#dcecc7', '#d9e2ff', '#f4dded'];
   constructor(scroll, canvas, spacer, callbacks) {
     this.#scroll = scroll; this.#canvas = canvas; this.#spacer = spacer; this.#context = canvas.getContext('2d');
     this.#onSelect = callbacks.onSelect; this.#onCreate = callbacks.onCreate; this.#onChange = callbacks.onChange; this.#onSeek = callbacks.onSeek;
+    this.#mode = callbacks.mode ?? 'transcript'; this.#onEdit = callbacks.onEdit;
     scroll.addEventListener('scroll', () => this.draw());
     new ResizeObserver(() => this.draw()).observe(scroll);
     canvas.addEventListener('pointerdown', event => this.#down(event));
@@ -13,14 +14,25 @@ export class Timeline {
     canvas.addEventListener('pointercancel', () => { this.#drag = null; this.draw(); });
     canvas.addEventListener('keydown', event => {
       if (this.#disabled) return;
-      if (event.key === 'Delete' && this.#selected) { event.preventDefault(); this.#onChange({ type: `delete${this.#selected.kind}`, id: this.#selected.id }); }
+      if (event.key === 'Delete' && this.#selected && (this.#mode !== 'edit' || this.#selected.kind === 'Edit')) { event.preventDefault(); this.#onChange({ type: `delete${this.#selected.kind}`, id: this.#selected.id }); }
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); this.#onSeek(this.#time + (event.key === 'ArrowRight' ? .1 : -.1)); }
     });
   }
   static fromObject({ scroll, canvas, spacer, ...callbacks }) { return new Timeline(scroll, canvas, spacer, callbacks); }
-  setData(data) { this.#data = data; this.#spacer.style.width = `${Math.max(this.#scroll.clientWidth, data.duration * this.#scale + 125)}px`; this.draw(); }
+  setData(data) { this.#data = data; this.#owners = new Map((data.edits ?? []).flatMap(edit => edit.wordIds.map(id => [id, edit.id]))); this.#segments = new Map(data.segments.map(segment => [segment.id, segment])); this.#wordSegments = new Map(data.segments.flatMap(segment => segment.words.map(word => [word.id, segment]))); this.#spacer.style.width = `${Math.max(this.#scroll.clientWidth, data.duration * this.#scale + 125)}px`; this.draw(); }
   setDisabled(disabled) { this.#disabled = disabled; this.#canvas.setAttribute('aria-disabled', String(disabled)); }
   select(selection) { this.#selected = selection; this.draw(); }
+  selectSourceWord(id, extend = false) {
+    const segment = this.#wordSegments.get(id);
+    if (!segment) return;
+    if (!extend && this.#owners.has(id)) { this.#selected = { kind: 'Edit', id: this.#owners.get(id) }; }
+    else {
+      const anchor = extend && this.#selected?.kind === 'SourceWords' && this.#selected.segmentId === segment.id ? this.#selected.anchorId : id;
+      const first = segment.words.findIndex(word => word.id === anchor), last = segment.words.findIndex(word => word.id === id);
+      this.#selected = { kind: 'SourceWords', segmentId: segment.id, anchorId: anchor, wordIds: segment.words.slice(Math.min(first, last), Math.max(first, last) + 1).map(word => word.id) };
+    }
+    this.#onSelect(this.#selected); this.draw();
+  }
   setTime(time, follow = false) {
     this.#time = time;
     const x = time * this.#scale - this.#scroll.scrollLeft;
@@ -40,6 +52,16 @@ export class Timeline {
     const point = this.#point(event); if (point.x < 120) return;
     this.#canvas.focus(); this.#canvas.setPointerCapture(event.pointerId);
     const hit = this.#hit(point.x, point.y), time = this.#timeAt(point.x);
+    if (this.#mode === 'edit') {
+      if (hit?.kind === 'Pencil') this.#onEdit(hit.selection);
+      else if (hit?.kind === 'Word') this.selectSourceWord(hit.item.id, event.shiftKey);
+      else {
+        this.#selected = hit?.kind === 'Edit' ? { kind: 'Edit', id: hit.item.id } : hit?.kind === 'Segment' ? { kind: 'SourceSegment', segmentId: hit.item.id } : null;
+        this.#onSelect(this.#selected); this.draw();
+        if (point.y < 28) this.#onSeek(time);
+      }
+      return;
+    }
     if (hit) {
       if (hit.kind === 'GrowStart' || hit.kind === 'GrowEnd') {
         this.#onChange({ type: 'resizeSegment', id: hit.item.id, edge: hit.kind === 'GrowStart' ? 'start' : 'end', time: hit.target }); return;
@@ -57,6 +79,7 @@ export class Timeline {
       this.#drag.x = point.x; this.#drag.current = this.#timeAt(point.x); this.#drag.moved ||= Math.abs(point.x - this.#drag.startX) > 4; this.draw();
     } else {
       const hit = this.#hit(point.x, point.y);
+      if (this.#mode === 'edit') { this.#canvas.style.cursor = hit ? 'pointer' : 'default'; this.#canvas.title = hit?.kind === 'Pencil' ? 'Create replacement dialogue' : ''; return; }
       const hover = hit && ['Segment', 'GrowStart', 'GrowEnd'].includes(hit.kind) ? hit.item.id : null;
       if (hover !== this.#hover) { this.#hover = hover; this.draw(); }
       this.#canvas.style.cursor = hit ? (Math.min(Math.abs(point.x - hit.x), Math.abs(point.x - hit.x - hit.width)) < 7 ? 'ew-resize' : 'pointer') : 'crosshair';
@@ -106,14 +129,28 @@ export class Timeline {
       const start = x(item.start), blockWidth = Math.max(2, (item.end - item.start) * this.#scale);
       if (start + blockWidth < 120 || start > width) return;
       ctx.fillStyle = color; ctx.fillRect(start, y, blockWidth, height);
-      const selected = this.#selected?.id === item.id;
+      const source = this.#mode === 'edit' && ['Word', 'Segment'].includes(kind);
+      const covered = source && (kind === 'Word' ? this.#owners.has(item.id) : item.words.some(word => this.#owners.has(word.id)));
+      if (source) { ctx.fillStyle = covered ? '#e3e8ed' : '#ffffff88'; ctx.fillRect(start, y, blockWidth, height); }
+      const selected = this.#selected?.id === item.id || (kind === 'Word' && this.#selected?.wordIds?.includes(item.id)) || (kind === 'Segment' && this.#selected?.kind === 'SourceSegment' && this.#selected.segmentId === item.id);
       ctx.strokeStyle = selected ? '#1263ad' : '#8ca8bd'; ctx.lineWidth = selected ? 2 : 1; ctx.strokeRect(start + 1, y + 1, blockWidth - 2, height - 2);
-      ctx.save(); ctx.beginPath(); ctx.rect(start + 4, y, Math.max(0, blockWidth - 8), height); ctx.clip();
-      ctx.font = kind === 'Word' ? '12px Segoe UI' : '600 12px Segoe UI'; ctx.fillStyle = '#173650'; ctx.fillText(text, start + 7, y + height / 2 + 4); ctx.restore();
-      if (selected && blockWidth > 16) { ctx.fillStyle = '#1263ad'; ctx.fillRect(start + 2, y + 8, 3, height - 16); ctx.fillRect(start + blockWidth - 5, y + 8, 3, height - 16); }
+      const pencil = source && !covered && blockWidth >= 28 && (kind === 'Word' || item.words.length);
+      ctx.save(); ctx.beginPath(); ctx.rect(start + 4, y, Math.max(0, blockWidth - (pencil ? 27 : 8)), height); ctx.clip();
+      ctx.font = kind === 'Word' ? '12px Segoe UI' : '600 12px Segoe UI'; ctx.fillStyle = source ? '#425d73' : '#173650'; ctx.fillText(text, start + 7, y + height / 2 + 4); ctx.restore();
+      if (selected && blockWidth > 16 && this.#mode !== 'edit') { ctx.fillStyle = '#1263ad'; ctx.fillRect(start + 2, y + 8, 3, height - 16); ctx.fillRect(start + blockWidth - 5, y + 8, 3, height - 16); }
       this.#hits.push({ kind, item, x: start, y, width: blockWidth, height });
+      if (pencil) {
+        ctx.fillStyle = '#1263ad'; ctx.font = '16px Segoe UI'; ctx.fillText('✎', start + blockWidth - 21, y + height / 2 + 5);
+        const segmentId = kind === 'Segment' ? item.id : this.#wordSegments.get(item.id).id;
+        this.#hits.push({ kind: 'Pencil', selection: kind === 'Segment' ? { kind: 'SourceSegment', segmentId } : { kind: 'SourceWords', segmentId, wordIds: [item.id] }, x: start + blockWidth - 25, y, width: 25, height });
+      }
     };
-    for (const section of this.#data.ignoreSections) block('Ignore', section, 32, 31, '#f3dfb4', 'Ignored');
+    if (this.#mode === 'edit') for (const edit of this.#data.edits ?? []) {
+      const segment = this.#segments.get(edit.segmentId);
+      const color = this.#palette[[...(segment?.id ?? '')].reduce((sum, character) => sum + character.charCodeAt(0), 0) % this.#palette.length];
+      block('Edit', edit, 32, 31, edit.enabled === false ? '#e3e8ed' : color, `${edit.enabled === false ? 'Off · ' : ''}${edit.replacement}`);
+    }
+    else for (const section of this.#data.ignoreSections) block('Ignore', section, 32, 31, '#f3dfb4', 'Ignored');
     const from = left / this.#scale, to = (left + width) / this.#scale;
     const growth = [];
     for (const segment of this.#data.segments) {
@@ -121,7 +158,7 @@ export class Timeline {
       const color = this.#palette[[...segment.id].reduce((sum, character) => sum + character.charCodeAt(0), 0) % this.#palette.length];
       block('Segment', segment, 80, 40, color, segment.text || 'Empty segment');
       for (const word of segment.words) block('Word', word, 144, 40, color, word.word);
-      if (this.#hover === segment.id) {
+      if (this.#mode !== 'edit' && this.#hover === segment.id) {
         const words = this.#data.segments.flatMap(item => item.words);
         const previous = words.filter(word => word.end <= segment.start).at(-1), next = words.find(word => word.start >= segment.end);
         for (const [word, edge] of [[previous, 'start'], [next, 'end']]) if (word && !this.#data.ignoreSections.some(section => section.start < Math.max(segment.end, word.end) && section.end > Math.min(segment.start, word.start))) growth.push({ segment, word, edge });
@@ -141,6 +178,6 @@ export class Timeline {
     ctx.strokeStyle = '#b94522'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x(this.#time), 24); ctx.lineTo(x(this.#time), 215); ctx.stroke();
     ctx.restore(); ctx.fillStyle = '#f1f7fc'; ctx.fillRect(0, 0, 120, 222);
     ctx.fillStyle = '#38566e'; ctx.font = '600 11px Segoe UI';
-    for (const [text, y] of [['MOVIE TIME', 17], ['Ignore sections', 52], ['Segments', 104], ['Words', 168]]) ctx.fillText(text, 12, y);
+    for (const [text, y] of [['MOVIE TIME', 17], [this.#mode === 'edit' ? 'Edits' : 'Ignore sections', 52], ['Segments', 104], ['Words', 168]]) ctx.fillText(text, 12, y);
   }
 }

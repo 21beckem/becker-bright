@@ -62,6 +62,10 @@ This view creates replacement dialogue. Every edit requires a dub; manual audio 
 
 An AI edit button runs contextual rewriting and profanity filters. Its edits are added automatically and considered approved, just like manually created edits. The studio does not impose a review gate before dubbing or use.
 
+Automatic editing adds replacements only in uncovered source spans and preserves all existing edits, including category-disabled edits. Conflicting or invalid proposals and unresolved detections remain visible as warnings. AI receives full original segment context and existing replacement wording, while the saved edit covers only its selected source words. Re-running automatic editing never silently replaces saved wording.
+
+Category toggles control detection and application of saved edits. Disabling a category preserves its edits, dubs, and source-word reservations. An edit with several categories applies when any assigned category is enabled. Manual edits start in the Manual category; the inspector can assign one or more categories. Initial enabled categories are Strong language, Mild language, Sexual content, and Manual; Religious language is available but initially off. Defaults live in configuration.
+
 ### Timeline
 
 Three tracks, from top to bottom:
@@ -83,6 +87,11 @@ Original word blocks show their text. Related blocks share their segment's color
 - Editing an entire segment disables all its original words for further edits.
 - Editing one or more individual words prevents creating a conflicting whole-segment edit. Several separate word edits in a segment are allowed.
 - Each original word can be covered by at most one edit.
+- To select a phrase, click its first word and Shift-click its last word within the same segment, then choose Create edit. Source words in the inspector support the same selection.
+- A new manual block starts with the source wording and shows an unchanged-wording warning until corrected. Replacement text can contain several words; empty replacement text does not represent muting.
+- Whole-segment edits depend on the whole segment. Word-range edits depend on their selected words and their consecutive ownership; inserting a new word inside that range requires the usual dependency-clearing decision.
+- Changing replacement wording or deleting an edit asks before removing its dependent dubbing work. Category changes preserve generated recordings.
+- This milestone previews original audio; audible replacement preview belongs to the Dub milestone.
 
 The originally proposed trash action meant audible removal of dialogue. That feature is explicitly left out for now.
 

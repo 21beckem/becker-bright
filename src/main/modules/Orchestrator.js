@@ -58,6 +58,7 @@ export class Orchestrator {
   async waitForIdle() { await this.#running?.catch(() => {}); }
   executeMessage(message, onEvent) { return this.execute(message.operation, message.data.toObject(), message.requestId, onEvent); }
   async execute(operation, data, requestId, onEvent = () => {}) {
+    if (operation === 'edits.get') { this.#requireWorkspace(data.work); return this.#editSnapshot(); }
     if (operation === 'transcript.get') { this.#requireWorkspace(data.work); return this.#studioSnapshot(); }
     if (operation === 'transcript.preview') { this.#requireWorkspace(data.work); return this.#services.previewRenderer.render(this.#title, data.time); }
     if (operation === 'library.list') return { ...await this.#library.list(), selectedWork: this.#title?.work ?? null };
@@ -92,6 +93,7 @@ export class Orchestrator {
       return this.snapshot();
     }
     if (!this.#title) throw new Error('Open a title workspace first');
+    if (operation.startsWith('edits.')) return this.#executeEdits(operation, data, requestId, onEvent);
     if (operation.startsWith('transcript.')) return this.#executeTranscript(operation, data, requestId, onEvent);
     const attempt = await this.#title.begin(requestId, operation);
     onEvent({ phase: 'starting' });
@@ -128,12 +130,13 @@ export class Orchestrator {
     const { dubs } = await this.#storage.readJson(title.artifacts.dubs);
     const ignoreSections = title.artifacts.studioTranscript ? (await this.#transcript(title)).ignoreSections : [];
     edits.assertDubs(dubs, ignoreSections);
-    return createHash('sha256').update(JSON.stringify([edits.approved().map(edit => Edits.editFingerprint(edit)), dubs])).digest('hex');
+    return createHash('sha256').update(JSON.stringify([edits.approved().map(edit => Edits.editFingerprint(edit)), edits.applicableDubs(dubs)])).digest('hex');
   }
   async #perform(operation, data, directory, onEvent) {
     const artifacts = this.#title.artifacts;
     const path = name => join(directory, name);
     const get = name => { if (!artifacts[name]) throw new Error(`Missing ${name}; run its stage first`); return artifacts[name]; };
+    if (['title.plan', 'title.review'].includes(operation) && artifacts.edits && (await this.#storage.readJson(artifacts.edits)).schema_version === 2) throw new Error('Use Studio Edit View to change these edits');
     if (artifacts.studioTranscript && ['title.correct', 'title.transcribe', 'title.import'].includes(operation)) throw new Error('Use the Studio Transcript view to change this working transcript');
     switch (operation) {
       case 'title.extract': {
@@ -212,17 +215,21 @@ export class Orchestrator {
         const probe = await this.#ffmpeg.probe(get('originalAudio'));
         const sampleRate = Number(probe.streams.find(item => item.codec_type === 'audio').sample_rate);
         onEvent({ phase: 'dubbing' });
-        const dubs = await this.#services.dubber.dub(await this.#edits(), path('takes'), data.referenceId ? this.#reference(data.referenceId) : undefined, sampleRate, {
+        const editModel = await this.#edits();
+        const generated = await this.#services.dubber.dub(editModel, path('takes'), data.referenceId ? this.#reference(data.referenceId) : undefined, sampleRate, {
           takes: this.#config.get('takes'), padSeconds: this.#config.get('padSeconds'), minTempo: this.#config.get('minTempo'), maxTempo: this.#config.get('maxTempo'),
           exag: this.#config.get('ttsExaggeration'), cfg: this.#config.get('ttsCfg'), onEvent,
         });
+        const generatedIds = new Set(generated.map(dub => dub.editId));
+        const previous = editModel.studio && artifacts.dubs ? (await this.#storage.readJson(artifacts.dubs)).dubs : [];
+        const dubs = [...previous.filter(dub => !generatedIds.has(dub.editId)), ...generated];
         await this.#storage.writeJson(path('dubs.json'), { dubs });
         return { artifacts: { ...artifacts, dubs: path('dubs.json') } };
       }
       case 'title.patch': {
         const signature = await this.#patchSignature();
         const { dubs } = await this.#storage.readJson(get('dubs'));
-        await this.#services.patcher.patch(get('originalAudio'), path('patched.wav'), dubs);
+        await this.#services.patcher.patch(get('originalAudio'), path('patched.wav'), (await this.#edits()).applicableDubs(dubs));
         await this.#storage.writeJson(path('patch.json'), { signature });
         return { artifacts: { ...artifacts, patchedAudio: path('patched.wav'), patchRecord: path('patch.json') } };
       }
@@ -245,7 +252,7 @@ export class Orchestrator {
     if (artifacts.outputRecord) {
       try { outputCurrent = (await this.#storage.readJson(artifacts.outputRecord)).signature === await this.#patchSignature(title); } catch { /* Saved exports remain available when newer work is incomplete. */ }
     }
-    const transcript = artifacts.transcript ? (await this.#transcript(title)).toObject() : null;
+    const transcript = artifacts.transcript || artifacts.studioTranscript ? (await this.#transcript(title)).toObject() : null;
     const edits = artifacts.edits ? (await this.#edits(title)).toObject() : null;
     const dubs = artifacts.dubs ? await this.#storage.readJson(artifacts.dubs) : null;
     const record = title.toObject();
@@ -285,6 +292,49 @@ export class Orchestrator {
       hasTranscript: Boolean(this.#title.artifacts.transcript || transcript.segments.length), hasBackup: Boolean(this.#title.artifacts.transcriptBackup),
       lastError: lastOperation?.operation.startsWith('transcript.') && ['failed', 'interrupted'].includes(lastOperation.state) ? lastOperation.error : null,
       active: this.#active?.operation.startsWith('transcript.') ? this.#active.operation : null };
+  }
+  async #workingEdits(transcript) {
+    const path = this.#title.artifacts.edits;
+    return Edits.forStudio({ record: path ? await this.#storage.readJson(path) : {}, transcript, enabledCategories: this.#config.get('studioEditCategories') });
+  }
+  async #editSnapshot() {
+    const transcript = await this.#workingTranscript(), edits = await this.#workingEdits(transcript);
+    const enabled = new Set(edits.approved().map(edit => edit.id)), record = edits.toObject();
+    const last = this.#title.toObject().operations.at(-1);
+    record.edits = record.edits.map(edit => ({ ...edit, enabled: enabled.has(edit.id) }));
+    return { title: { work: this.#title.work, name: this.#title.toObject().name }, transcript: transcript.toStudioObject(), edits: record,
+      categories: Edits.categories(), active: this.#active?.operation === 'edits.plan',
+      lastError: last?.operation.startsWith('edits.') && ['failed', 'interrupted'].includes(last.state) ? last.error : null };
+  }
+  async #executeEdits(operation, data, requestId, onEvent) {
+    this.#requireWorkspace(data.work);
+    const transcript = await this.#workingTranscript(), before = await this.#workingEdits(transcript);
+    if (data.revision !== before.studio.revision || data.transcriptRevision !== transcript.revision) throw Object.assign(new Error('The edits or transcript changed. Reload Edit View before continuing.'), { code: 'REVISION_CONFLICT' });
+    const artifacts = this.#title.artifacts, dubs = artifacts.dubs ? await this.#storage.readJson(artifacts.dubs) : { dubs: [] };
+    let after = operation === 'edits.change' ? before.changed(transcript, data.change) : null;
+    if (!after && operation !== 'edits.plan') throw new Error('Unknown edit operation');
+    const removed = new Set(before.edits.filter(edit => after && !after.edits.some(next => next.id === edit.id && next.replacement === edit.replacement)).map(edit => edit.id));
+    const removedDubs = dubs.dubs.filter(dub => removed.has(dub.editId));
+    if (removedDubs.length && !data.confirmClear) throw Object.assign(new Error(`This change removes ${removedDubs.length} dependent dub(s). They cannot be restored. Continue?`), { code: 'DEPENDENCIES_EXIST' });
+    const attempt = await this.#title.begin(requestId, operation), path = name => join(attempt.directory, name);
+    onEvent({ phase: 'starting' });
+    try {
+      const selected = (after ?? before).studio.enabledCategories;
+      const phraseReplacer = await PhraseReplacer.fromFile(this.#config.get('phraseTablePath'), { categories: selected.filter(category => !['manual', 'topic'].includes(category)), contextWords: 0 });
+      const topics = operation === 'edits.plan' && data.useAi !== false && selected.includes('topic') ? await this.#storage.readText(this.#config.get('topicsPath')) : '';
+      const planner = EditPlanner.fromObject({ phraseReplacer,
+        topicRewriter: operation === 'edits.plan' && data.useAi !== false ? this.#rewriteFactory(topics) : null });
+      if (operation === 'edits.plan') after = await planner.planStudio(transcript, before, { useAi: data.useAi ?? true, batchSegments: this.#config.get('editPlanningBatchSegments'), onEvent });
+      else for (const edit of after.edits) if (data.change.type === 'setCategories' || !before.edits.some(saved => saved.id === edit.id && saved.replacement === edit.replacement)) edit.warnings = [...(edit.warnings ?? []).filter(code => !['REPLACEMENT_UNCHANGED', 'REPLACEMENT_STILL_MATCHES_FILTER'].includes(code)), ...planner.replacementWarnings(edit)];
+      const next = { ...artifacts, edits: path('edits.json') };
+      if (!artifacts.studioTranscript) { next.studioTranscript = path('working-transcript.json'); await TranscriptCorrections.saveWorking(next.studioTranscript, transcript, this.#storage); delete next.corrections; }
+      after = after.withSource({ transcriptPath: next.studioTranscript, correctionsRequired: false });
+      await this.#storage.writeJson(next.edits, after.toObject());
+      if (removedDubs.length) { next.dubs = path('dubs.json'); await this.#storage.writeJson(next.dubs, { ...dubs, dubs: dubs.dubs.filter(dub => !removed.has(dub.editId)) }); }
+      if (before.compositionFingerprint !== after.compositionFingerprint) for (const key of ['patchRecord', 'patchedAudio', 'output', 'outputRecord']) delete next[key];
+      await this.#title.finish(attempt, { artifacts: next }); onEvent({ phase: 'saved' });
+      return { ...await this.#editSnapshot(), active: false, createdEditId: after.edits.find(edit => !before.edits.some(saved => saved.id === edit.id))?.id ?? null };
+    } catch (error) { await this.#title.finish(attempt, {}, error); throw error; }
   }
   async #executeTranscript(operation, data, requestId, onEvent) {
     this.#requireWorkspace(data.work);

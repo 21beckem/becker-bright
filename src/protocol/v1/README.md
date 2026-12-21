@@ -79,6 +79,24 @@ Transcription reports the existing phase event shape, including `preparing_audio
 
 StudioConnection supports progress callbacks and disables its terminal-response timeout for transcription and preview rendering. Autosave commits one operation after text debounce, timing change, or drag release; the empty-segment text shortcut commits on leaving its field. Title artifact pointers commit only after all new working artifacts are saved.
 
+## Studio Edit commands
+
+These commands use the existing five-field envelope, application schema, progress shape, and result wrapper. `edits.get` requires `work` and remains available while processing. Mutations require `work`, the current edit `revision`, and `transcriptRevision`. Either revision changing returns `REVISION_CONFLICT`; a client must reload rather than overwrite a newer view.
+
+| Operation | Request `d` | Result |
+| --- | --- | --- |
+| `edits.get` | `work` | Title summary, working transcript, Studio edits, category definitions, active planning flag, and last edit-operation error or null. |
+| `edits.change` | `work`, `revision`, `transcriptRevision`, `change`, optional `confirmClear` | Updated Edit snapshot and `createdEditId` for a newly created edit, or null. |
+| `edits.plan` | `work`, `revision`, `transcriptRevision`, optional `useAi` (default true) | Updated Edit snapshot after incremental detection/rewriting. Existing edits remain unchanged. `useAi: false` provides explicit phrase-table suggestions with warnings for manual testing/fallback. |
+
+`change.type` is `add` (`segmentId`, `scope` words/segment, consecutive `wordIds` for word scope, optional `replacement`/`categories`), `update` (`id`, changed `replacement` and/or `categories`), `delete` (`id`), or `setCategories` (`enabledCategories`). The server derives source timing and rejects timing fields, cross-segment/nonconsecutive word ranges, empty replacement wording, and overlapping word ownership. New manual wording defaults to the original selected text and category Manual. Whole-segment scope binds all source words. Disabled edits keep reservations.
+
+Studio edits have `schema_version: 2`, `revision`, `enabledCategories`, `planningWarnings`, and `edits`. Each edit includes source `segmentId`, `wordIds`, `scope`, start/end, original wording, replacement text, categories, stable edit identity, and warning/provenance fields. Snapshot entries additionally derive `enabled`; that value is not a client-controlled setting. Category IDs are strong, mild, religious, topic (Sexual content), and manual. Any enabled assigned category enables an edit. Manual edits may carry several categories. Existing legacy records are adapted without rewriting original files; rejected legacy edits are not silently activated.
+
+Wording changes and deletion return `DEPENDENCIES_EXIST` before committing when dependent dubs exist. Only explicit retry with `confirmClear: true` clears those dub records. Reclassification/category toggles preserve recordings. Current output pointers are invalidated only if the active edit composition changes. Active category settings are also honored by legacy dubbing/patching.
+
+Automatic planning uses configurable segment batches and emits real batch counts in phase events. Model requests include full original segment context, stable word IDs/times, phrase suggestions, fixed existing wording, occupied words, and selected categories. Model proposals identify consecutive source words or a whole segment; they never select filesystem output paths or supply trusted timestamps. Invalid/conflicting proposals and unresolved detections are recorded as warnings, not approval states. All existing edits, including disabled edits, are retained. Planning/provider failures and failed final saves preserve the previous committed state. Work is not automatically replayed after reconnect.
+
 Connect to `ws://127.0.0.1:8787/ws`. Every accepted request produces `ack`, optional phase `evt` messages, and one terminal `res` or `err`, retaining its `id` and `op`. Successful application responses use `d: { "result": { ... } }`. Errors keep the common `code`, `msg`, `retry` shape. Use fresh IDs per connection; duplicate IDs close the connection because their outcomes would be ambiguous. Work continues if its client disconnects.
 
 | Operation | Request `d` | Result |

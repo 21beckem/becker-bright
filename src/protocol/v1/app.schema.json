@@ -730,6 +730,208 @@
         "retry"
       ],
       "additionalProperties": false
+    },
+    "editsRead": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "additionalProperties": false
+    },
+    "editsChange": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmClear": {
+          "type": "boolean"
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "add"
+                },
+                "segmentId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "scope": {
+                  "enum": [
+                    "words",
+                    "segment"
+                  ]
+                },
+                "wordIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "replacement": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                "categories": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "strong",
+                      "mild",
+                      "religious",
+                      "topic",
+                      "manual"
+                    ]
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "type",
+                "segmentId",
+                "scope"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "update"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "replacement": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                "categories": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "strong",
+                      "mild",
+                      "religious",
+                      "topic",
+                      "manual"
+                    ]
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false,
+              "minProperties": 3
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "delete"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "setCategories"
+                },
+                "enabledCategories": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "strong",
+                      "mild",
+                      "religious",
+                      "topic",
+                      "manual"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "enabledCategories"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "transcriptRevision",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    "editsPlan": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "confirmClear": {
+          "type": "boolean"
+        },
+        "useAi": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "transcriptRevision"
+      ],
+      "additionalProperties": false
     }
   },
   "allOf": [
@@ -739,7 +941,7 @@
   ],
   "properties": {
     "op": {
-      "pattern": "^(app|title|library|transcript)\\."
+      "pattern": "^(app|title|library|transcript|edits)\\."
     }
   },
   "oneOf": [
@@ -924,6 +1126,36 @@
             },
             "d": {
               "$ref": "#/$defs/transcriptRestore"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "edits.get"
+            },
+            "d": {
+              "$ref": "#/$defs/editsRead"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "edits.change"
+            },
+            "d": {
+              "$ref": "#/$defs/editsChange"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "edits.plan"
+            },
+            "d": {
+              "$ref": "#/$defs/editsPlan"
             }
           }
         }

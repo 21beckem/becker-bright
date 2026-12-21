@@ -160,6 +160,23 @@ input:disabled, select:disabled { opacity: 1; color: #506579; background: #e5edf
 .progress-spinner { display: inline-block; width: 30px; height: 30px; border-radius: 50%; border: 3px solid #cce3f5; border-top-color: var(--accent); animation: progress-spin 1s linear infinite; margin-bottom: 20px; }
 @keyframes progress-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .progress-spinner { animation: none; } }
+.edit-filters { margin: 14px 0 18px; }
+.edit-filters legend { font-size: 12px; font-weight: 600; color: #294f6d; margin-bottom: 12px; }
+.edit-filters > div, #edit-inspector .edit-filters { display: flex; flex-wrap: wrap; gap: 12px 18px; }
+.edit-filters label, #edit-inspector .edit-filters label { display: inline-flex; align-items: center; gap: 7px; margin: 0; width: auto; }
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+#edit-inspector > label { display: block; width: 100%; }
+#edit-inspector textarea { width: 100%; min-height: 95px; resize: vertical; font: inherit; }
+.edit-original { color: var(--ink); line-height: 1.7; font-size: 14px; overflow-wrap: anywhere; }
+.edit-source-words { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0 18px; }
+.edit-source-words .source-word { margin: 0; padding: 7px 10px; border-color: #7d9bb4; background: #edf7ff; color: #294f6d; }
+.edit-source-words .source-word.covered { background: #e5eaf0; color: #425d73; }
+.edit-source-words .source-word[aria-pressed=true] { background: #d1e9ff; color: #123f68; border-color: #1263ad; outline: 1px solid #1263ad; }
+.edit-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+.edit-list-panel { padding: 22px; }
+#edit-list, #edit-warnings { max-height: 360px; overflow-y: auto; }
+.saved-edit-row { display: block; width: 100%; margin-bottom: 9px; text-align: left; overflow-wrap: anywhere; line-height: 1.6; }
+@media (max-width: 900px) { .edit-bottom-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .transcript-top { grid-template-columns: minmax(0, 1fr); } .transcript-options { order: 2; } .preview-panel { order: 1; } }
 @media (max-width: 1050px) {
   .app-header { gap: 16px; flex-wrap: wrap; padding-top: 18px; padding-bottom: 15px; }

@@ -16,7 +16,7 @@ The index is `library.json` in the configured `stateDirectory` (default `work/se
 
 Missing sources/workspaces remain in the list with an availability message; reconnect the drive or restore the path and click **Refresh**. A failed open preserves the current selection. Save and connection failures appear above the list. If registration created a workspace but the library index could not be saved, the error includes that workspace path so it can be registered after resolving the disk problem. Disconnected requests are never automatically retried.
 
-Opening a Library title now enters Original Transcript. Edit, Dub, and Review remain disabled until their individual implementation milestones. Cover art and disc intake remain deferred.
+Opening a Library title enters Original Transcript or its most recently used editing view in this browser. Edit is available after selecting a title. Dub and Review remain disabled until their individual implementation milestones. Cover art and disc intake remain deferred.
 
 Verification: `node src/main/tests/library.test.js` generates two tiny videos and exercises actual FFprobe, registration, track selection, duplicate detection, workspace preservation, unavailable files, corrupted indexes, simulated disk-full failures, the WebSocket protocol, and server restart. Fixtures use temporary folders and do not alter your library.
 
@@ -33,6 +33,21 @@ Restart the server after updating, then open a title from Library. Use `npm star
 - **Dependencies:** A change that removes the validity of existing edits/dubs asks before clearing them. Confirmed clearing removes dependent records from the active workspace without a restore feature, preserves unrelated word edits, and invalidates dependent output pointers. Other dubs/references may produce a broad listening warning. Transcript replacement recovery contains transcript data only, not removed edits or dubs.
 
 Suggested manual check: create a word, adjust its timing, add/fill an empty segment, merge/split segments, add an ignore region in a gap, reload, transcribe, then re-transcribe and restore. Check that the preview and moving playhead agree, and that the same words/timing return after restarting the server. Automated checks: `node src/main/tests/transcript-studio.test.js`; these use real FFmpeg and a fake speech client. Real recognition quality still needs a listening check.
+
+## Studio Edit View
+
+Restart the server and refresh Studio after updating, select a title, then choose **Edit**. Preview remains original audio during this milestone. Generation and audible replacement fitting belong to Dub.
+
+- Click a pencil on an available word or segment to create a replacement block. For a phrase, select its first word and Shift-click the last word in the same segment, then click **Create edit**. Source-word buttons in the inspector support the same selection. Covered words and whole segments with existing word edits have no available pencil. Disabled edits still reserve their source words.
+- A manual edit starts with the original wording in the **Manual** category. Enter replacement dialogue in the inspector; it autosaves after a short pause and may contain multiple words. The source text/timing is read-only and edit blocks cannot be resized. Empty replacement text is rejected. Delete an edit to choose a different source span.
+- **Enabled categories** control automatic detection and which saved edits apply. Strong language, Mild language, Sexual content, and Manual start enabled; Religious language starts off. Assign one or more categories to each edit. Any enabled assigned category enables that edit. Turning categories off preserves saved edits and generated recordings; turning them back on restores their use. `studioEditCategories` config supplies defaults for new workspaces.
+- **Run automatic editing** receives original dialogue and fixed existing replacements, uses phrase suggestions in context, and adds only replacements that do not overlap saved work. It processes configurable batches (`editPlanningBatchSegments`, default 60). Existing manual/automatic/disabled edits are preserved on reruns. Source detections left unresolved and conflicting/invalid AI proposals appear in Warnings. Warnings do not impose an approval gate.
+- Changing wording or deleting an edit asks before clearing its dependent dub records. Category changes preserve audio. Transcript changes continue to use scoped clearing; whole-segment edits depend on the whole segment, and adding a word inside an edited phrase invalidates that phrase's coverage. Unrelated word edits remain.
+- Edits persist in the title workspace and use both transcript and edit revisions to reject stale requests. **Reload** can discard unsaved text after confirmation. A failed save or provider request preserves the last saved work. Automatic work continues after browser disconnect; reconnect checks saved state instead of replaying requests.
+
+Filter vocabulary and topic files now default to `config/filters/swears.json` and `config/filters/topics.txt`. Existing explicit `phraseTablePath`/`topicsPath` overrides are still honored; old-scripts copies remain for legacy compatibility. The default vocabulary was copied unchanged. Use the existing rewrite-provider configuration for actual automatic editing. Tests and browser verification use a fake provider and do not establish real wording quality.
+
+Suggested check: create a word edit and a Shift-selected phrase edit, change wording/categories, turn a category off/on, reload, run automatic editing twice, and verify saved manual wording remains. Also create a whole-segment edit in a separate segment and confirm its source words become unavailable for new edits. Automated checks: `node src/main/tests/edit-studio.test.js`.
 
 ## Processing commands
 

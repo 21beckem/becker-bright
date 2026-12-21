@@ -73,6 +73,10 @@ Word selection opens precise timing controls. There is no segment text editor: w
 
 Pencils appear only on source spans that can be edited without conflict. Creating a whole-segment edit disables its words; creating word edits disables only those words and prevents a whole-segment edit. Selecting an edit exposes replacement text and delete. Unresolved phrase detections remain visible as warnings. Automatic editing adds proposals and does not pause for approval.
 
+Click the first source word and Shift-click the last to select a consecutive phrase within one segment, then choose Create edit. The inspector also offers source-word buttons with the same selection behavior. Source tracks and edit timing remain read-only here. New manual edits start with the source text and an unchanged-wording warning; their replacement field accepts free-form dialogue, including multiple words.
+
+Category toggles control detection and enabled saved edits. Disabled edits stay visible, keep their word reservations and dubs, and can be re-enabled. An edit assigned to several categories applies when any is enabled. Manual edits start in Manual; the inspector supports multiple category assignments. Strong, Mild, Sexual content, and Manual start enabled, with Religious available but off. Automatic reruns preserve all saved edits and add only non-conflicting replacements. The warning panel shows unresolved detections and skipped proposals without an approval gate. For this milestone the preview plays original audio; replacement audio is introduced by Dub.
+
 ## 4. Dub
 
 ```text

@@ -60,6 +60,18 @@ The corresponding `library.list`, `library.inspect`, `library.add`, and `library
 
 For later views, the owner chose server-rendered preview windows using the same composition behavior as export. The latest Studio documents govern complementary original/dub fades, empty segments with no orphan words, per-take arrangements with fresh fitting on regeneration, and dependency-scoped clearing without recovery. These later rules do not change processing behavior in the Library milestone.
 
+### Bright Studio Edit milestone
+
+The owner approved phrase selection within one segment, category toggles controlling both detection and application, preservation of disabled edits/dubs/reservations, and any-enabled-category behavior. The approved responsibilities are:
+
+- **Edits** retains legacy processing records and adds a Studio record (`schema_version: 2`) with edit revision, enabled categories, and planning warnings. Each edit owns a stable identity, source segment and consecutive word IDs, fixed source bounds, replacement wording, categories, and warnings. Studio edits have no approval gate. Disabled edits reserve their words and retain their audio. Whole-segment dependencies include membership changes; word-range dependencies include word changes or a break in their consecutive ownership.
+- **EditPlanner** coordinates selected-category detection, contextual rewriting in bounded segment batches, validation, and incremental addition without changing saved edits. Invalid/conflicting proposals and unresolved detections become warnings. **PhraseReplacer** supplies source-word detections and table suggestions; **TopicRewriter** receives original dialogue, stable source IDs, selected categories, occupied words, and fixed existing replacement wording. Neither service owns title persistence.
+- **EditView** owns category controls, replacement inspector, source selection, pencils, saved-edit/warning lists, autosave presentation, and automatic-editing progress. **Timeline** adds an Edit mode with a replacement track and read-only source tracks. It does not resize source or edit blocks in this mode. PlaybackController and PreviewRenderer retain original-preview behavior during this milestone. **Utils** contains shared browser playback bindings and formatting.
+
+The existing Orchestrator exposes `edits.get`, `edits.change`, and `edits.plan` through the shared application envelope. Mutations validate both the edit revision and transcript revision, save attempt artifacts, and commit Title pointers atomically. Failed writes/provider calls keep the prior workspace authoritative. Wording changes/deletion require explicit confirmation before removing dependent dub records; category changes retain dubs. Output pointers are invalidated when the active composition changes. Legacy batch dubbing and patching respect enabled Studio categories, preserving disabled recordings. Older planning/review commands cannot silently replace a Studio edit record.
+
+The default phrase/topic data now live under `config/filters/`; old paths remain available for explicit legacy configuration and as fallback if the new data are absent. New defaults preserve the existing vocabulary. Full edited-audio rendering, reference selection, and take fitting remain part of the later Dub milestone.
+
 ### Node.js application
 
 The owner subsequently approved the Original Transcript milestone and these extensions:
