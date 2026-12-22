@@ -25,13 +25,14 @@ export class TranscriptCorrector {
       return positions.some((position, index) => position < 0 || position !== positions[0] + index);
     });
     const removedIds = new Set(affected.map(edit => edit.id));
-    const removedDubs = dubs.dubs.filter(dub => removedIds.has(dub.editId) || (!edits.edits.some(edit => edit.id === dub.editId) && changedSegments.has(dub.segmentId)));
+    const removedDubs = dubs.dubs.filter(dub => removedIds.has(dub.editId) || (!edits.edits.some(edit => edit.id === dub.editId) && changedSegments.has(dub.segmentId)) ||
+      dub.takes?.some(take => take.blocks.some(block => after.ignoreSections.some(section => block.start < section.end && block.start + (block.sourceEnd - block.sourceStart) / block.speed > section.start))));
     if ((affected.length || removedDubs.length) && !confirmClear) {
       const error = new Error(`This change removes ${affected.length} dependent edit(s) and ${removedDubs.length} dub(s). This cannot be undone. Continue?`);
       error.code = 'DEPENDENCIES_EXIST'; throw error;
     }
     return { edits: { ...edits, ...(edits.schema_version === 2 ? { revision: edits.revision + 1, planningWarnings: (edits.planningWarnings ?? []).filter(warning => warning.wordIds?.length ? !warning.wordIds.some(id => changedWords.has(id)) : !changedSegments.has(warning.segmentId)) } : {}), edits: edits.edits.filter(edit => !removedIds.has(edit.id)) },
-      dubs: { ...dubs, dubs: dubs.dubs.filter(dub => !removedDubs.includes(dub)) },
+      dubs: { ...dubs, ...(dubs.schema_version === 2 ? { revision: dubs.revision + 1 } : {}), dubs: dubs.dubs.filter(dub => !removedDubs.includes(dub)) },
       cleared: affected.length + removedDubs.length,
       warning: changedSegments.size && dubs.dubs.length ? 'Transcript changed. Check any other dubs or voice references that use this dialogue.' : null };
   }

@@ -11,7 +11,7 @@ export class Communication {
   }
   validate(message) {
     const operation = message?.op;
-    const validator = /^(app|title|library|transcript|edits)\./.test(operation ?? '') ? this.validators.app : message?.t === 'ack' || message?.t === 'err' || operation === 'service.status'
+    const validator = /^(app|title|library|transcript|edits|dubs)\./.test(operation ?? '') ? this.validators.app : message?.t === 'ack' || message?.t === 'err' || operation === 'service.status'
       ? this.validators.service : this.validators[operation?.split('.')[0]];
     if (!validator || !validator(message)) throw new TypeError(`Invalid service message: ${JSON.stringify(validator?.errors ?? [])}`);
     return message;

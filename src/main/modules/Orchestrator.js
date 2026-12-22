@@ -22,6 +22,9 @@ import { Library } from './models/Library.js';
 import { Transcript } from './models/Transcript.js';
 import { TranscriptCorrections } from './models/TranscriptCorrections.js';
 import { PreviewRenderer } from './services/PreviewRenderer.js';
+import { VoiceReferences } from './models/VoiceReferences.js';
+import { Dubs } from './models/Dubs.js';
+import { AudioComposer } from './services/AudioComposer.js';
 
 export class Orchestrator {
   #config; #storage; #ffmpeg; #services; #rewriteFactory; #library; #title = null; #active = null; #running = null;
@@ -36,7 +39,8 @@ export class Orchestrator {
     clients ??= { stt: SttClient.fromObject({ url: configuration.get('sttUrl') }), tts: TtsClient.fromObject({ url: configuration.get('ttsUrl') }) };
     const defaults = {
       extractor: AudioExtractor.fromObject({ ffmpeg }), transcriber: Transcriber.fromObject({ client: clients.stt, storage }),
-      corrector: TranscriptCorrector.fromObject({ storage }), dubber: Dubber.fromObject({ ffmpeg, client: clients.tts }),
+      corrector: TranscriptCorrector.fromObject({ storage }), dubber: Dubber.fromObject({ ffmpeg, client: clients.tts, aligner: clients.stt, storage }),
+      composer: AudioComposer.fromObject({ ffmpeg, storage }),
       previewRenderer: PreviewRenderer.fromObject({ ffmpeg, storage, windowSeconds: configuration.get('previewWindowSeconds') }),
       patcher: AudioPatcher.fromObject(), assembler: MovieAssembler.fromObject({ ffmpeg }),
       referenceBuilder: VoiceReferenceBuilder.fromObject({ ffmpeg, storage, sampleRate: configuration.get('referenceSampleRate'),
@@ -58,6 +62,13 @@ export class Orchestrator {
   async waitForIdle() { await this.#running?.catch(() => {}); }
   executeMessage(message, onEvent) { return this.execute(message.operation, message.data.toObject(), message.requestId, onEvent); }
   async execute(operation, data, requestId, onEvent = () => {}) {
+    if (operation === 'dubs.get') { this.#requireWorkspace(data.work); return this.#dubSnapshot(); }
+    if (operation === 'dubs.preview') {
+      this.#requireWorkspace(data.work);
+      const transcript = await this.#workingTranscript(), edits = await this.#workingEdits(transcript), dubs = await this.#workingDubs();
+      this.#dubRevision(data, dubs, edits, transcript);
+      return this.#services.previewRenderer.render(this.#title, data.time, data.mode === 'original' ? null : dubs.validate(transcript, edits).blocks(new Set(edits.approved().map(edit => edit.id))));
+    }
     if (operation === 'edits.get') { this.#requireWorkspace(data.work); return this.#editSnapshot(); }
     if (operation === 'transcript.get') { this.#requireWorkspace(data.work); return this.#studioSnapshot(); }
     if (operation === 'transcript.preview') { this.#requireWorkspace(data.work); return this.#services.previewRenderer.render(this.#title, data.time); }
@@ -93,6 +104,7 @@ export class Orchestrator {
       return this.snapshot();
     }
     if (!this.#title) throw new Error('Open a title workspace first');
+    if (operation.startsWith('dubs.')) return this.#executeDubs(operation, data, requestId, onEvent);
     if (operation.startsWith('edits.')) return this.#executeEdits(operation, data, requestId, onEvent);
     if (operation.startsWith('transcript.')) return this.#executeTranscript(operation, data, requestId, onEvent);
     const attempt = await this.#title.begin(requestId, operation);
@@ -127,7 +139,12 @@ export class Orchestrator {
   }
   async #patchSignature(title = this.#title) {
     const edits = await this.#edits(title);
-    const { dubs } = await this.#storage.readJson(title.artifacts.dubs);
+    const record = await this.#storage.readJson(title.artifacts.dubs), { dubs } = record;
+    if (record.schema_version === 2) {
+      const transcript = await this.#workingTranscript(), model = Dubs.fromObject(record).validate(transcript, edits);
+      for (const edit of edits.approved()) if (!model.selected(edit.id)?.blocks.length) throw new Error(`Missing dub for edit ${edit.id}`);
+      return createHash('sha256').update(JSON.stringify([edits.compositionFingerprint, model.blocks(new Set(edits.approved().map(edit => edit.id)))])).digest('hex');
+    }
     const ignoreSections = title.artifacts.studioTranscript ? (await this.#transcript(title)).ignoreSections : [];
     edits.assertDubs(dubs, ignoreSections);
     return createHash('sha256').update(JSON.stringify([edits.approved().map(edit => Edits.editFingerprint(edit)), edits.applicableDubs(dubs)])).digest('hex');
@@ -212,6 +229,7 @@ export class Orchestrator {
         return { artifacts: { ...artifacts, edits: path('edits.json') } };
       }
       case 'title.dub': {
+        if (artifacts.dubs && (await this.#storage.readJson(artifacts.dubs)).schema_version === 2) throw new Error('Use Dub View to generate independent takes without replacing saved arrangements');
         const probe = await this.#ffmpeg.probe(get('originalAudio'));
         const sampleRate = Number(probe.streams.find(item => item.codec_type === 'audio').sample_rate);
         onEvent({ phase: 'dubbing' });
@@ -228,8 +246,12 @@ export class Orchestrator {
       }
       case 'title.patch': {
         const signature = await this.#patchSignature();
-        const { dubs } = await this.#storage.readJson(get('dubs'));
-        await this.#services.patcher.patch(get('originalAudio'), path('patched.wav'), (await this.#edits()).applicableDubs(dubs));
+        const record = await this.#storage.readJson(get('dubs'));
+        if (record.schema_version === 2) {
+          const edits = await this.#edits(), transcript = await this.#workingTranscript();
+          await this.#services.composer.compose({ source: this.#title.input, audioTrack: this.#title.track, duration: transcript.duration,
+            blocks: Dubs.fromObject(record).validate(transcript, edits).blocks(new Set(edits.approved().map(edit => edit.id))), directory, output: path('patched.wav') });
+        } else await this.#services.patcher.patch(get('originalAudio'), path('patched.wav'), (await this.#edits()).applicableDubs(record.dubs));
         await this.#storage.writeJson(path('patch.json'), { signature });
         return { artifacts: { ...artifacts, patchedAudio: path('patched.wav'), patchRecord: path('patch.json') } };
       }
@@ -297,6 +319,85 @@ export class Orchestrator {
     const path = this.#title.artifacts.edits;
     return Edits.forStudio({ record: path ? await this.#storage.readJson(path) : {}, transcript, enabledCategories: this.#config.get('studioEditCategories') });
   }
+  async #workingDubs() { return Dubs.fromObject(this.#title.artifacts.dubs ? await this.#storage.readJson(this.#title.artifacts.dubs) : {}); }
+  async #workingReferences() {
+    return VoiceReferences.fromObject(this.#title.artifacts.voiceReferences ? await this.#storage.readJson(this.#title.artifacts.voiceReferences)
+      : { references: this.#title.references.map(reference => ({ id: reference.id, name: reference.name, legacyPath: reference.path, segmentIds: [], repeat: 1, revision: 0 })) });
+  }
+  #dubRevision(data, dubs, edits, transcript) {
+    if (data.revision !== dubs.revision || data.editRevision !== edits.studio.revision || data.transcriptRevision !== transcript.revision) throw Object.assign(new Error('Dubs, edits, or transcript changed. Reload Dub View before continuing.'), { code: 'REVISION_CONFLICT' });
+  }
+  async #dubSnapshot() {
+    const snapshot = await this.#editSnapshot(), transcript = await this.#workingTranscript();
+    const dubs = await this.#workingDubs(), references = await this.#workingReferences();
+    const selections = Object.fromEntries(snapshot.edits.edits.map(edit => {
+      const selection = references.selection(edit.id);
+      return [edit.id, { ...selection, available: Boolean(selection.segmentIds.length || selection.legacyPath), assembledDuration: references.record.auditions[edit.id]?.duration,
+        duration: selection.segmentIds.reduce((sum, id) => { const segment = transcript.segments.find(segment => segment.id === id); return sum + (segment ? segment.end - segment.start : 0); }, 0) * selection.repeat }];
+    }));
+    const record = dubs.toObject();
+    for (const dub of record.dubs) for (const take of dub.takes) {
+      take.url = `/media?key=take&id=${encodeURIComponent(take.id)}&work=${encodeURIComponent(this.#title.work)}`; delete take.path;
+      take.referenceChanged = Boolean(take.reference) && VoiceReferences.fingerprint(take.reference) !== VoiceReferences.fingerprint(selections[dub.editId] ?? { segmentIds: [], repeat: 1 });
+      const edit = snapshot.edits.edits.find(edit => edit.id === dub.editId);
+      if (edit && take.blocks.some(block => block.start < edit.start - .05 || block.start + (block.sourceEnd - block.sourceStart) / block.speed > edit.end + .05)) take.warnings = [...take.warnings, 'This take extends beyond the original edit window. Check its placement.'];
+      if (take.id !== dub.selectedTakeId) { delete take.waveform; delete take.words; }
+    }
+    return { ...snapshot, dubs: record, references: { references: references.record.references.map(({ legacyPath, ...reference }) => reference), selections },
+      neighborhoods: Dubs.neighborhoods(transcript, Edits.fromObject(snapshot.edits), dubs.blocks()),
+      defaults: { fit: 'phrase', exag: this.#config.get('ttsExaggeration'), cfg: this.#config.get('ttsCfg') },
+      active: this.#active?.operation.startsWith('dubs.') ? this.#active.operation : null,
+      lastError: this.#title.toObject().operations.filter(operation => operation.operation.startsWith('dubs.')).at(-1)?.error ?? null };
+  }
+  async #buildReference(references, editId, transcript, output) {
+    const selection = references.resolved(editId, transcript);
+    if (selection.legacyPath) return selection.legacyPath;
+    if (!selection.segmentIds.length) throw new Error('Select a voice reference before generating or auditioning');
+    const reference = await this.#services.referenceBuilder.build({ source: this.#title.input, audioTrack: this.#title.track,
+      transcript, segmentIds: selection.segmentIds, repeat: selection.repeat, output });
+    return reference.outputPath;
+  }
+  async #executeDubs(operation, data, requestId, onEvent) {
+    this.#requireWorkspace(data.work);
+    const transcript = await this.#workingTranscript(), edits = await this.#workingEdits(transcript);
+    let dubs = await this.#workingDubs(), references = await this.#workingReferences();
+    this.#dubRevision(data, dubs, edits, transcript);
+    if (operation === 'dubs.change') dubs = dubs.changed(data.change, transcript, edits);
+    else if (operation === 'dubs.reference') { references = references.changed(data.change, transcript, edits.edits.map(edit => edit.id)); dubs.record.revision++; }
+    else if (!['dubs.generate', 'dubs.audition', 'dubs.fit'].includes(operation)) throw new Error('Unknown dub operation');
+    const attempt = await this.#title.begin(requestId, operation), path = name => join(attempt.directory, name);
+    onEvent({ phase: 'starting' });
+    try {
+      let generatedEditIds, auditionUrl;
+      if (operation === 'dubs.change' && data.change.type === 'place') {
+        const take = dubs.selected(data.change.editId);
+        take.blocks = (await this.#services.composer.prepareLevels({ source: this.#title.input, audioTrack: this.#title.track,
+          blocks: take.blocks.map(block => ({ ...block, path: take.path })), directory: join(attempt.directory, 'levels') })).map(({ path, ...block }) => block);
+      }
+      if (operation === 'dubs.fit') dubs = await this.#services.dubber.refitStudio({ dubs, transcript, edits, editId: data.editId, mode: data.mode, directory: join(attempt.directory, 'levels'),
+        options: { source: this.#title.input, audioTrack: this.#title.track, minTempo: this.#config.get('minTempo'), maxTempo: this.#config.get('maxTempo'), padSeconds: this.#config.get('padSeconds') } });
+      if (operation === 'dubs.generate' || operation === 'dubs.audition') {
+        if (!edits.edits.some(edit => edit.id === data.editId)) throw new Error('Unknown edit');
+        const referencePath = await this.#buildReference(references, data.editId, transcript, path('reference.wav'));
+        if (operation === 'dubs.generate') {
+          const generated = await this.#services.dubber.generateStudio({ transcript, edits, dubs, references, editId: data.editId, referencePath, directory: attempt.directory, onEvent,
+            options: { source: this.#title.input, audioTrack: this.#title.track, minTempo: this.#config.get('minTempo'), maxTempo: this.#config.get('maxTempo'), padSeconds: this.#config.get('padSeconds'), language: this.#config.get('language'),
+              settings: { fit: 'phrase', exag: this.#config.get('ttsExaggeration'), cfg: this.#config.get('ttsCfg') } } });
+          dubs = generated.dubs; references = generated.references; generatedEditIds = generated.generatedEditIds;
+        } else {
+          const id = randomUUID(), probe = await this.#ffmpeg.probe(referencePath); references.record.auditions[data.editId] = { id, path: referencePath, duration: Number(probe.format.duration) }; dubs.record.revision++;
+          auditionUrl = `/media?key=referencePreview&id=${id}&work=${encodeURIComponent(this.#title.work)}`;
+        }
+      }
+      const next = { ...this.#title.artifacts, dubs: path('dubs.json'), voiceReferences: path('voice-references.json'), edits: path('edits.json') };
+      if (!next.studioTranscript) { next.studioTranscript = path('working-transcript.json'); await TranscriptCorrections.saveWorking(next.studioTranscript, transcript, this.#storage); delete next.corrections; }
+      await this.#storage.writeJson(next.dubs, dubs.toObject()); await this.#storage.writeJson(next.voiceReferences, references.toObject());
+      await this.#storage.writeJson(next.edits, edits.withSource({ transcriptPath: next.studioTranscript, correctionsRequired: false }).toObject());
+      if (['dubs.generate', 'dubs.change', 'dubs.fit'].includes(operation) && data.change?.type !== 'settings') for (const key of ['patchRecord', 'patchedAudio', 'output', 'outputRecord']) delete next[key];
+      await this.#title.finish(attempt, { artifacts: next }); onEvent({ phase: 'saved' });
+      return { ...await this.#dubSnapshot(), active: null, generatedEditIds, auditionUrl };
+    } catch (error) { await this.#title.finish(attempt, {}, error); throw error; }
+  }
   async #editSnapshot() {
     const transcript = await this.#workingTranscript(), edits = await this.#workingEdits(transcript);
     const enabled = new Set(edits.approved().map(edit => edit.id)), record = edits.toObject();
@@ -330,7 +431,8 @@ export class Orchestrator {
       if (!artifacts.studioTranscript) { next.studioTranscript = path('working-transcript.json'); await TranscriptCorrections.saveWorking(next.studioTranscript, transcript, this.#storage); delete next.corrections; }
       after = after.withSource({ transcriptPath: next.studioTranscript, correctionsRequired: false });
       await this.#storage.writeJson(next.edits, after.toObject());
-      if (removedDubs.length) { next.dubs = path('dubs.json'); await this.#storage.writeJson(next.dubs, { ...dubs, dubs: dubs.dubs.filter(dub => !removed.has(dub.editId)) }); }
+      if (dubs.schema_version === 2) Dubs.fromObject({ ...dubs, dubs: dubs.dubs.filter(dub => !removed.has(dub.editId)) }).validate(transcript, after);
+      if (removedDubs.length) { next.dubs = path('dubs.json'); await this.#storage.writeJson(next.dubs, { ...dubs, ...(dubs.schema_version === 2 ? { revision: dubs.revision + 1 } : {}), dubs: dubs.dubs.filter(dub => !removed.has(dub.editId)) }); }
       if (before.compositionFingerprint !== after.compositionFingerprint) for (const key of ['patchRecord', 'patchedAudio', 'output', 'outputRecord']) delete next[key];
       await this.#title.finish(attempt, { artifacts: next }); onEvent({ phase: 'saved' });
       return { ...await this.#editSnapshot(), active: false, createdEditId: after.edits.find(edit => !before.edits.some(saved => saved.id === edit.id))?.id ?? null };
@@ -383,15 +485,21 @@ export class Orchestrator {
   async mediaPath(key, id, work) {
     if (!this.#title) return null;
     if (key === 'preview') {
-      if (work !== this.#title.work || typeof id !== 'string' || !/^original-\d+-\d+-\d+-\d+-\d+$/.test(id)) return null;
+      if (work !== this.#title.work || typeof id !== 'string' || !/^(original-\d+-\d+-\d+-\d+-\d+|composed-[a-f0-9]{64})$/.test(id)) return null;
       return join(this.#title.work, 'previews', `${id}.mp4`);
+    }
+    if (key === 'take' || key === 'referencePreview') {
+      if (work !== this.#title.work) return null;
+      if (key === 'take') return (await this.#workingDubs()).dubs.flatMap(dub => dub.takes).find(take => take.id === id)?.path ?? null;
+      return Object.values((await this.#workingReferences()).record.auditions).find(audition => audition.id === id)?.path ?? null;
     }
     if (key === 'source') return this.#title.input;
     if (key === 'reference') return this.#title.references.find(item => item.id === id)?.path ?? null;
     if (key === 'dub') {
       const path = this.#title.artifacts.dubs;
       if (!path) return null;
-      return (await this.#storage.readJson(path)).dubs.find(item => item.editId === id)?.path ?? null;
+      const record = await this.#storage.readJson(path);
+      return record.schema_version === 2 ? Dubs.fromObject(record).selected(id)?.path ?? null : record.dubs.find(item => item.editId === id)?.path ?? null;
     }
     if (['originalAudio', 'dialogueAudio', 'patchedAudio', 'output'].includes(key)) return this.#title.artifacts[key] ?? null;
     return null;

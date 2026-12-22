@@ -74,3 +74,29 @@ class WhisperXTranscriberTests(unittest.TestCase):
                 self.transcribe()
         self.assertFalse(self.output_path.exists())
         self.assertEqual(list(self.directory.glob("*.tmp")), [])
+
+    def test_forced_alignment_uses_known_text_without_loading_a_recognizer(self):
+        def forbidden_recognition(*args, **kwargs):
+            raise AssertionError("Forced alignment must not load speech recognition")
+
+        self.whisperx.load_model = forbidden_recognition
+        def align(segments, model, metadata, audio, device, **kwargs):
+            self.assertEqual(segments, [{"start": 0.0, "end": 1.0, "text": "Known clean words."}])
+            return {"segments": [{"start": 0.0, "end": 1.0, "text": "Known clean words.",
+                                  "words": [{"word": "Known", "start": 0.0, "end": 0.2}]}]}
+        self.whisperx.align = align
+        with patch.dict(sys.modules, {"torch": self.torch, "whisperx": self.whisperx}):
+            result = WhisperXTranscriber.from_object().align(
+                self.input_path, self.output_path, "Known clean words.", {"lang": "en"}, self.phases.append)
+        self.assertEqual(result["out"], str(self.output_path))
+        self.assertEqual(self.phases, ["loading_audio", "aligning", "writing"])
+        self.assertEqual(json.loads(self.output_path.read_text(encoding="utf-8"))["segments"][0]["words"][0]["end"], 0.2)
+
+    def test_failed_alignment_finalization_does_not_publish_partial_output(self):
+        with patch.dict(sys.modules, {"torch": self.torch, "whisperx": self.whisperx}):
+            with patch("transcriber.os.replace", side_effect=OSError("disk failed")):
+                with self.assertRaises(OSError):
+                    WhisperXTranscriber.from_object().align(
+                        self.input_path, self.output_path, "Known words", {"lang": "en"}, self.phases.append)
+        self.assertFalse(self.output_path.exists())
+        self.assertEqual(list(self.directory.glob("*.tmp")), [])

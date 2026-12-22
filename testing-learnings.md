@@ -57,6 +57,12 @@ Automatic editing keeps all saved wording and adds only non-conflicting source-w
 
 Automated integration uses real FFmpeg with fake AI, and browser checks cover phrase selection, whole-segment creation, timeline pencils, autosave between views, category off/on behavior, AI reruns, invalid-empty-text recovery, and reload persistence. Real AI wording quality and future replacement-audio preview still need the owner's test/Dub milestone. Tests do not make paid AI requests.
 
+## Studio Dub implementation
+
+The Dub milestone is implemented with owner-approved independent recording copies on first generation, per-edit regeneration and preserved takes, named/private references, forced alignment without recognition, phrase/word fitting and cuts, unrestricted manual positive speed, complementary fades, and server-rendered original/new comparison. New recordings that cannot be placed are retained unplaced for manual adjustment. Dub pieces cannot overlap; upstream clearing includes moved pieces intersected by a new ignore region.
+
+Dub integration checks use real FFmpeg with fake generation/alignment and cover copied-source independence, take restoration, reference sharing/audition, failures, persistence, fitting, overlap/revision guards, unplaced takes, disconnect recovery, and sample-level preview/export consistency. Browser checks cover generation, earlier-take restoration, speed changes, splitting, original/new position, named references/audition, dragging and fade handles, and neighborhood navigation. Actual TTS delivery and WhisperX word boundaries still require the owner's listening check. The app continues to rely on the existing center/stereo-channel approach; background separation is not added.
+
 ## Research note
 
 The upstream [Chatterbox README](https://github.com/resemble-ai/chatterbox) documents CFG and exaggeration tuning and notes that higher exaggeration can accelerate speech. These controls justify a focused listening experiment; they do not establish reliable reproduction of this movie's shouted delivery. Verify against the installed model version when implementing experiments.

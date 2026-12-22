@@ -79,6 +79,10 @@ Category toggles control detection and enabled saved edits. Disabled edits stay 
 
 ## 4. Dub
 
+The owner approved implementation with one-click/one-take generation and a take dropdown next to Generate. First generation shares synthesis effort within a segment but copies the complete recording into separate per-edit sources; regeneration is independent. Explicitly different references stay separate. The reference panel starts empty, offers Use current segment, and supports repeat count and audition. Manual speed is unrestricted by automatic fitting limits. Active dub pieces cannot overlap.
+
+The inspector exposes source in/out, movie start, speed, fades, and volume, plus explicit refits and automatic word splitting. An overlong recording that cannot be placed is kept as an unplaced take; its fields allow manual placement while the previous take stays active. Original/New retains position, and playback pauses while the server renders a changed composition. Neighborhood navigation stops at breaks.
+
 ```text
 ┌ Dub ────────────────────────────────────────────────────────────────┐
 │ Neighborhood 2/4 00:12:05–12:48 [Original/New]          ┌────────┐  │

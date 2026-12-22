@@ -932,6 +932,525 @@
         "transcriptRevision"
       ],
       "additionalProperties": false
+    },
+    "dubsRead": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "additionalProperties": false
+    },
+    "dubsChange": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "settings"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "settings": {
+                  "type": "object",
+                  "properties": {
+                    "fit": {
+                      "enum": [
+                        "phrase",
+                        "words"
+                      ]
+                    },
+                    "exag": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "cfg": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "fit",
+                    "exag",
+                    "cfg"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "settings"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "take"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "takeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "takeId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "block"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "blockId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sourceStart": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sourceEnd": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "speed": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "fadeIn": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fadeOut": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "gain": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "blockId"
+              ],
+              "additionalProperties": false,
+              "minProperties": 4
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "delete"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "blockId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "blockId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "split"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "blockId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "blockId",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "place"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sourceStart": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sourceEnd": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "speed": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "fadeIn": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fadeOut": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "gain": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "type",
+                "editId"
+              ],
+              "additionalProperties": false,
+              "minProperties": 3
+            }
+          ]
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "editRevision",
+        "transcriptRevision",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    "dubsReference": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "change": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "select"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "segmentIds": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "repeat": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "segmentIds",
+                "repeat"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "name"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "use"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "referenceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "link": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "referenceId",
+                "link"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "unlink"
+                },
+                "editId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "keep": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "editId",
+                "keep"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "editRevision",
+        "transcriptRevision",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    "dubsGenerate": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "editRevision",
+        "transcriptRevision",
+        "editId"
+      ],
+      "additionalProperties": false
+    },
+    "dubsPreview": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "time": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mode": {
+          "enum": [
+            "original",
+            "new"
+          ]
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "editRevision",
+        "transcriptRevision",
+        "time",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "dubsFit": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/path"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "transcriptRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "editId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mode": {
+          "enum": [
+            "phrase",
+            "words",
+            "pieces",
+            "segment"
+          ]
+        }
+      },
+      "required": [
+        "work",
+        "revision",
+        "editRevision",
+        "transcriptRevision",
+        "editId",
+        "mode"
+      ],
+      "additionalProperties": false
     }
   },
   "allOf": [
@@ -941,7 +1460,7 @@
   ],
   "properties": {
     "op": {
-      "pattern": "^(app|title|library|transcript|edits)\\."
+      "pattern": "^(app|title|library|transcript|edits|dubs)\\."
     }
   },
   "oneOf": [
@@ -1156,6 +1675,76 @@
             },
             "d": {
               "$ref": "#/$defs/editsPlan"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.get"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsRead"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.change"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsChange"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.reference"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsReference"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.audition"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsGenerate"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.generate"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsGenerate"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.preview"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsPreview"
+            }
+          }
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "dubs.fit"
+            },
+            "d": {
+              "$ref": "#/$defs/dubsFit"
             }
           }
         }

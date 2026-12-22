@@ -90,9 +90,14 @@ class SttServer:
             future.result()
 
         try:
-            result = await asyncio.to_thread(
-                self.transcriber.transcribe, input_path, output_path,
-                message.data["opts"], report_phase)
+            if message.operation == "stt.align":
+                result = await asyncio.to_thread(
+                    self.transcriber.align, input_path, output_path,
+                    message.data["text"], message.data["opts"], report_phase)
+            else:
+                result = await asyncio.to_thread(
+                    self.transcriber.transcribe, input_path, output_path,
+                    message.data["opts"], report_phase)
             await self._send_if_connected(connection, message.request_id, "res",
                                           message.operation, result)
         except Exception:
@@ -105,7 +110,7 @@ class SttServer:
     def _status(self):
         return {"service": "stt", "instance": self.instance_id,
                 "state": "busy" if self.active_request_id else "ready",
-                "ops": ["stt.transcribe"], "active": self.active_request_id}
+                "ops": ["stt.transcribe", "stt.align"], "active": self.active_request_id}
 
     def _error(self, code, message, retry):
         return {"code": code, "msg": message, "retry": retry}

@@ -16,7 +16,7 @@ The index is `library.json` in the configured `stateDirectory` (default `work/se
 
 Missing sources/workspaces remain in the list with an availability message; reconnect the drive or restore the path and click **Refresh**. A failed open preserves the current selection. Save and connection failures appear above the list. If registration created a workspace but the library index could not be saved, the error includes that workspace path so it can be registered after resolving the disk problem. Disconnected requests are never automatically retried.
 
-Opening a Library title enters Original Transcript or its most recently used editing view in this browser. Edit is available after selecting a title. Dub and Review remain disabled until their individual implementation milestones. Cover art and disc intake remain deferred.
+Opening a Library title enters Original Transcript or its most recently used editing view in this browser. Edit and Dub are available after selecting a title. Review remains disabled until its implementation milestone. Cover art and disc intake remain deferred.
 
 Verification: `node src/main/tests/library.test.js` generates two tiny videos and exercises actual FFprobe, registration, track selection, duplicate detection, workspace preservation, unavailable files, corrupted indexes, simulated disk-full failures, the WebSocket protocol, and server restart. Fixtures use temporary folders and do not alter your library.
 
@@ -49,7 +49,23 @@ Filter vocabulary and topic files now default to `config/filters/swears.json` an
 
 Suggested check: create a word edit and a Shift-selected phrase edit, change wording/categories, turn a category off/on, reload, run automatic editing twice, and verify saved manual wording remains. Also create a whole-segment edit in a separate segment and confirm its source words become unavailable for new edits. Automated checks: `node src/main/tests/edit-studio.test.js`.
 
+## Studio Dub View
+
+Restart with `npm start` (or `begin.bat`), refresh Studio, open a title, and choose **Dub**. Both supervised speech services are needed: TTS generates the line and STT force-aligns its known text without re-transcription. Restart any separately running older STT service so it supports `stt.align`.
+
+1. Select an edit and open **Reference**. Choose original segment lines or **Use current segment**. Audition the assembled reference; Repeat is a count. Typing a new name and leaving the field saves/links it. Existing names offer linking or a private copy; the lit link offers clear/private-copy unlinking. Shared selection changes preserve generated audio with a reference-changed notice.
+2. Click **Generate**. First generation synthesizes the full clean line once, aligns it, and copies the full recording into independent sources for compatible undubbed edits in the same segment. Unassigned siblings receive private reference selections. Different explicit references are respected. **Regenerate** creates one take for that edit only. The dropdown restores old takes and their arrangements.
+3. Listen to **New audio** and compare **Original audio** at the same position. Missing/unplaced dubs play original audio. Server windows use the export composer, pause while refreshing, and stop at neighborhood breaks. Previous/Next jumps between merged neighborhoods (30 seconds each side, expanded to segment boundaries).
+4. Drag a dub body to move it. **Trim** changes source boundaries; **Scale** changes speed. Fade dots/numeric fields adjust complementary original/dub fades. Word snap attracts edges to generated-word boundaries. Numeric speed accepts any finite positive value, independently of automatic fitting limits. Volume multiplies the initial matched level.
+5. **Split at playhead** or **Cut** creates pieces sharing the recording. **Split into word pieces**, phrase/word-target refits, and **Fit full segment** explicitly replace only this take's arrangement without generating speech. A full-segment fit may conflict with another dub; resolve that yourself. Trims stay inside the recording. There is no persisted undo.
+6. Active pieces cannot overlap; rejected adjustments preserve saved state. If a new recording cannot be placed at default speed, it is kept **unplaced** while the previous take remains selected. Select it and adjust start/speed to place it. Regeneration never removes old takes.
+7. Reload/restart to check persistence. Upstream wording/dependency changes confirm before clearing the affected edit's take history. Unrelated takes survive; category changes retain recordings. Supported surround sources replace the center channel. Stereo also fades music/effects mixed into its channels; source separation is not included.
+
+Verification: `node src/main/tests/dub-studio.test.js` uses real FFmpeg, fake speech generation/alignment, actual WebSocket commands, and isolated movies. It covers independent sources/regeneration, take restoration, references, fitting/cuts, overlap/revision protection, unplaced takes, failures/restart, preview/export consistency, and disconnect recovery. Python STT tests cover forced alignment without recognition. Actor likeness, delivery, and real alignment quality need the owner's listening check. Tests make no paid AI calls.
+
 ## Processing commands
+
+The Studio dubbing workflow above is independent of these older batch commands.
 
 Node 22 and FFmpeg/FFprobe on `PATH` are required. Services are importable classes in `modules/services/`; `cli.js` provides manual commands. All paths supplied to Python services must be absolute. Use a separate `--work` folder for each title.
 

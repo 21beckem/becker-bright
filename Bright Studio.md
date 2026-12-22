@@ -117,6 +117,8 @@ Overlapping neighborhoods should merge. Separate neighborhoods have visible brea
 - There is no automatic or bulk dub button: references must be selected for the edits first.
 - Each edit block has a generate / regenerate icon and a reference-pencil icon.
 - Generation creates a dub block above the edited span.
+- On first generation, synthesize the full line with its enabled replacements once, then copy the full recording into independent sources for other undubbed edits in that segment using the same reference. Unassigned siblings receive a private copy of the chosen reference selections. An explicitly different reference is respected and generated separately. Regenerating any one edit subsequently changes only that edit.
+- Each click creates one take. A dropdown beside Generate selects previous takes and restores their own arrangements. A successful new take is selected; a recording that cannot be placed without overlap or leaving the movie is retained as an unplaced take while the previous selected take remains active. Selecting that recording exposes its placement fields.
 - Regeneration creates a new take and fits it afresh using the configured fitting option, rather than carrying adjustments over from the previous take.
 - Keep previous takes available for comparison and selection. Repeated generation must not destroy a take the user wants to keep.
 - Each take retains its own arrangement and adjustments. Selecting a previous take restores that take's arrangement.
@@ -133,6 +135,10 @@ Overlapping neighborhoods should merge. Separate neighborhoods have visible brea
 - With the trim tool selected, dragging an edge trims or extends the selected source audio.
 - With the scale tool selected, dragging an edge changes playback speed to fit that window without adding or removing source content.
 - Expose fitting the replacement as one whole phrase versus fitting with individual word timing targets.
+- Whole-phrase fitting is the default. Word targets use corresponding words and unchanged-word anchors; unmatched many-to-many runs share a phrase window. Automatic fitting retains the current 0.75–1.35× defaults without discarding replacement speech. Manual speed has no configured minimum/maximum beyond being a finite positive number. Fades shrink proportionally when a shorter trim or faster speed needs the space.
+- Dub pieces cannot overlap other active pieces. Conflicting moves, trims, scales, take selections, and refits leave the saved arrangement intact. Disabled categories preserve takes and arrangements; enabling a conflicting arrangement requires resolving the overlap first.
+- Automatic refitting can restore a phrase, apply word targets, split replacement words into independent pieces, or fit the full generated recording to its original segment. Refitting changes only the selected take and never calls TTS. A full-segment fit that overlaps another dub is rejected.
+- Automatic volume matching supplies an initial level, retained when a block is split. Each piece has a separate user volume multiplier. Supported surround sources replace the center channel; stereo replaces both channels, including music/effects mixed into them. Source separation is not included.
 - Keep generation context separate from the replacement span: an entire line may be generated while only a word or phrase is inserted.
 
 ### Reference selection panel
@@ -145,6 +151,8 @@ Clicking an edit block's reference pencil opens a panel containing:
 - A link icon beside the dropdown, lit when the edit shares a named reference.
 - Total reference duration and a play button to audition the assembled reference.
 - A repeat control for the reference.
+
+Selections start empty, with an explicit Use current segment shortcut. Repeat is a count, initially one. Audition reports the assembled duration and can loop independently. Movie preview and reference audition never play simultaneously.
 
 Typing a new custom name saves the current selections under that name and links the edit to that reference.
 
@@ -163,6 +171,8 @@ Selecting an existing named reference when the edit already has selections offer
 There is no option in this selection dialog to overwrite the named reference with the edit's current selections. Shared references are changed through their linked selection list.
 
 When a shared reference changes, existing dubs made from it are marked "reference changed" and their audio is preserved. Updated reference content is used only when the user explicitly regenerates.
+
+Preview pauses and clears the old window while rendering a saved adjustment. Original/New comparison retains movie position. Neighborhood playback stops at visible breaks; Previous/Next jumps explicitly to the next neighborhood. Edits without placed dubs retain original audio and remain visibly marked as needing a dub.
 
 ## 5. Review view
 

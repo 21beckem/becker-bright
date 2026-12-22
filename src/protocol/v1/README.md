@@ -15,6 +15,8 @@ Both Node and Python validate the envelope first, then validate the complete mes
 | Processing `ack` | `{}` | The service accepted the request. This is not completion. |
 | `stt.transcribe` `req` | `in`, `out`, `opts` | Prepared audio path, unique transcript output path, and explicit options. `opts` contains `lang`, `model`, and `batch`. `lang` is a language code or `auto`; `batch` is a positive integer. |
 | `stt.transcribe` `evt` | `phase`; optional `done`, `total`, `unit` together | Phase is `loading_audio`, `transcribing`, `aligning`, or `writing`. Counts are emitted only when actually measurable. |
+| `stt.align` `req` | `in`, `out`, `text`, `opts: {lang}` | Force-align supplied known text against generated audio. Uses the same path validation/guard as transcription, without a speech-recognition pass. `lang` is explicit rather than auto. |
+| `stt.align` `evt/res` | Same event/result shapes as `stt.transcribe` | Reports loading/aligning/writing; writes aligned words into a new transcript artifact. Service status advertises `stt.align`. |
 | `stt.transcribe` `res` | `out`, `segments`, `duration`, `lang` | Final transcript path, segment count, input audio duration in seconds, and resolved language. |
 | `tts.generate` `req` | `text`, `ref`, `out`, `opts` | Replacement text, voice reference path, unique output audio path, and explicit options. `opts` contains `exag` and `cfg`. |
 | `tts.generate` `evt` | `phase`; optional `done`, `total`, `unit` together | Phase is `loading_model`, `generating`, or `writing`. |
@@ -96,6 +98,28 @@ Studio edits have `schema_version: 2`, `revision`, `enabledCategories`, `plannin
 Wording changes and deletion return `DEPENDENCIES_EXIST` before committing when dependent dubs exist. Only explicit retry with `confirmClear: true` clears those dub records. Reclassification/category toggles preserve recordings. Current output pointers are invalidated only if the active edit composition changes. Active category settings are also honored by legacy dubbing/patching.
 
 Automatic planning uses configurable segment batches and emits real batch counts in phase events. Model requests include full original segment context, stable word IDs/times, phrase suggestions, fixed existing wording, occupied words, and selected categories. Model proposals identify consecutive source words or a whole segment; they never select filesystem output paths or supply trusted timestamps. Invalid/conflicting proposals and unresolved detections are recorded as warnings, not approval states. All existing edits, including disabled edits, are retained. Planning/provider failures and failed final saves preserve the previous committed state. Work is not automatically replayed after reconnect.
+
+## Studio Dub commands
+
+`dubs.get` requires `work`. All other Dub requests require `work`, dub `revision`, `editRevision`, and `transcriptRevision`. Stale state returns `REVISION_CONFLICT`; requests are not replayed after disconnect. Read and preview requests remain available while processing. Operation names remain lowercase under the unchanged envelope.
+
+| Operation | Additional request fields | Result |
+| --- | --- | --- |
+| `dubs.get` | None | Edit/transcript snapshot, version-2 dubs with all take identities/arrangements, selected-take words/waveform, references/selections, merged neighborhoods, defaults, active operation, last error. |
+| `dubs.reference` | `change` | Updated snapshot. `select` has `editId,segmentIds,repeat`; `name` has `editId,name`; `use` has `editId,referenceId,link`; `unlink` has `editId,keep`. Linked selections update their shared reference. |
+| `dubs.audition` | `editId` | Updated snapshot plus registered `auditionUrl`. Builds the selected/repeated reference and records its assembled duration. |
+| `dubs.generate` | `editId` | Updated snapshot plus `generatedEditIds`. First generation copies one synthesized/aligned clean line to compatible undubbed same-segment edits; regeneration affects one edit. Incompatible explicit references are preserved for separate generation. |
+| `dubs.change` | `change` | Updated snapshot. Types are `settings` (`editId,settings:{fit,exag,cfg}`), `take` (`editId,takeId`), `block` (`editId,blockId` and changed placement fields), `place` (`editId` and placement fields for an unplaced take), `split` (`editId,blockId,time`), or `delete` (`editId,blockId`). |
+| `dubs.fit` | `editId,mode` | Refit selected recording with `phrase`, `words`, `pieces`, or `segment`, without TTS. Old takes remain unchanged. Conflicting fits reject without committing. |
+| `dubs.preview` | `time,mode` (`original`/`new`) | Cached MP4 window with original-movie `start,duration,movieDuration,url`. New mode uses selected active pieces and the export composer. |
+
+Placement fields are `start,sourceStart,sourceEnd,speed,fadeIn,fadeOut,gain`. Manual speed is finite and positive with no automatic tempo cap. Server validation rejects source-bound violations, invalid fades, ignore overlap, and active-piece overlap. Shortening a piece can proportionally shrink its fades. Cuts preserve shared recording identity and meet at their source/movie boundaries. Initial matched level is retained through cuts; gain is a separate user multiplier.
+
+Dub workspace records have `schema_version:2,revision,dubs`. Each edit retains all takes and a selected ID; takes keep immutable full-line recordings, text, alignment, reference/settings provenance, waveform, and their own mutable piece arrangements. Regeneration appends. A valid recording that cannot be placed is stored with `unplacedBlocks`; the old selection remains active until the reviewer selects/places it. Snapshot timing/reference notices are advisory. Disabled categories retain all takes and do not contribute to composition. Missing/unplaced dubs retain original audio in preview; final patch still requires a placed dub for each enabled edit.
+
+Media URLs use registered `key=take&id=TAKE_ID&work=...` and `key=referencePreview&id=AUDITION_ID&work=...`; composed windows use `key=preview`. No command accepts a client-selected media/output path. Mutations save new attempt artifacts and atomically commit pointers. Failed generation/alignment/write does not replace saved work. Confirmed upstream clearing removes the affected edit's complete take history while independent recordings survive. Shared-reference selection changes preserve recordings and supply a reference-changed notice.
+
+## Application processing commands
 
 Connect to `ws://127.0.0.1:8787/ws`. Every accepted request produces `ack`, optional phase `evt` messages, and one terminal `res` or `err`, retaining its `id` and `op`. Successful application responses use `d: { "result": { ... } }`. Errors keep the common `code`, `msg`, `retry` shape. Use fresh IDs per connection; duplicate IDs close the connection because their outcomes would be ambiguous. Work continues if its client disconnects.
 

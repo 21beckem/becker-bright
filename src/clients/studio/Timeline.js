@@ -2,6 +2,7 @@ export class Timeline {
   #scroll; #canvas; #spacer; #context; #onSelect; #onCreate; #onChange; #onSeek; #onEdit; #mode; #owners = new Map(); #segments = new Map(); #wordSegments = new Map();
   #data = { segments: [], ignoreSections: [], duration: 1 }; #scale = 65; #time = 0; #selected = null; #drag = null; #hits = []; #disabled = false; #hover = null;
   #palette = ['#cfe8ff', '#d9eff0', '#e8e0ff', '#ffe8bd', '#ffdfdf', '#dcecc7', '#d9e2ff', '#f4dded'];
+  #dubTool = 'trim'; #snap = true;
   constructor(scroll, canvas, spacer, callbacks) {
     this.#scroll = scroll; this.#canvas = canvas; this.#spacer = spacer; this.#context = canvas.getContext('2d');
     this.#onSelect = callbacks.onSelect; this.#onCreate = callbacks.onCreate; this.#onChange = callbacks.onChange; this.#onSeek = callbacks.onSeek;
@@ -14,12 +15,13 @@ export class Timeline {
     canvas.addEventListener('pointercancel', () => { this.#drag = null; this.draw(); });
     canvas.addEventListener('keydown', event => {
       if (this.#disabled) return;
-      if (event.key === 'Delete' && this.#selected && (this.#mode !== 'edit' || this.#selected.kind === 'Edit')) { event.preventDefault(); this.#onChange({ type: `delete${this.#selected.kind}`, id: this.#selected.id }); }
+      if (event.key === 'Delete' && this.#selected && (this.#mode === 'dub' ? this.#selected.kind === 'Dub' : this.#mode !== 'edit' || this.#selected.kind === 'Edit')) { event.preventDefault(); this.#onChange(this.#mode === 'dub' ? { type: 'delete', editId: this.#selected.editId, blockId: this.#selected.id } : { type: `delete${this.#selected.kind}`, id: this.#selected.id }); }
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); this.#onSeek(this.#time + (event.key === 'ArrowRight' ? .1 : -.1)); }
     });
   }
   static fromObject({ scroll, canvas, spacer, ...callbacks }) { return new Timeline(scroll, canvas, spacer, callbacks); }
-  setData(data) { this.#data = data; this.#owners = new Map((data.edits ?? []).flatMap(edit => edit.wordIds.map(id => [id, edit.id]))); this.#segments = new Map(data.segments.map(segment => [segment.id, segment])); this.#wordSegments = new Map(data.segments.flatMap(segment => segment.words.map(word => [word.id, segment]))); this.#spacer.style.width = `${Math.max(this.#scroll.clientWidth, data.duration * this.#scale + 125)}px`; this.draw(); }
+  setData(data) { this.#data = data; this.#owners = new Map((data.edits ?? []).flatMap(edit => edit.wordIds.map(id => [id, edit.id]))); this.#segments = new Map(data.segments.map(segment => [segment.id, segment])); this.#wordSegments = new Map(data.segments.flatMap(segment => segment.words.map(word => [word.id, segment]))); this.#spacer.style.width = `${Math.max(this.#scroll.clientWidth, ((data.range?.end ?? data.duration) - (data.range?.start ?? 0)) * this.#scale + 125)}px`; this.draw(); }
+  setDubTools(tool, snap) { this.#dubTool = tool; this.#snap = snap; }
   setDisabled(disabled) { this.#disabled = disabled; this.#canvas.setAttribute('aria-disabled', String(disabled)); }
   select(selection) { this.#selected = selection; this.draw(); }
   selectSourceWord(id, extend = false) {
@@ -35,23 +37,33 @@ export class Timeline {
   }
   setTime(time, follow = false) {
     this.#time = time;
-    const x = time * this.#scale - this.#scroll.scrollLeft;
-    if (follow && (x > this.#scroll.clientWidth - 170 || x < 0)) this.#scroll.scrollLeft = Math.max(0, time * this.#scale - 80);
+    const relative = time - (this.#data.range?.start ?? 0), x = relative * this.#scale - this.#scroll.scrollLeft;
+    if (follow && (x > this.#scroll.clientWidth - 170 || x < 0)) this.#scroll.scrollLeft = Math.max(0, relative * this.#scale - 80);
     this.draw();
   }
   zoom(factor) {
     this.#scale = Math.max(.05, Math.min(800, this.#scale * factor));
-    this.setData(this.#data); this.#scroll.scrollLeft = Math.max(0, this.#time * this.#scale - this.#scroll.clientWidth / 3); this.draw();
+    this.setData(this.#data); this.#scroll.scrollLeft = Math.max(0, (this.#time - (this.#data.range?.start ?? 0)) * this.#scale - this.#scroll.clientWidth / 3); this.draw();
   }
-  fit() { this.#scale = Math.max(.05, (this.#scroll.clientWidth - 145) / this.#data.duration); this.setData(this.#data); this.#scroll.scrollLeft = 0; this.draw(); }
+  fit() { this.#scale = Math.max(.05, (this.#scroll.clientWidth - 145) / ((this.#data.range?.end ?? this.#data.duration) - (this.#data.range?.start ?? 0))); this.setData(this.#data); this.#scroll.scrollLeft = 0; this.draw(); }
   #point(event) { const rect = this.#canvas.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top }; }
-  #timeAt(x) { return Math.round(Math.max(0, Math.min(this.#data.duration, (x - 120 + this.#scroll.scrollLeft) / this.#scale)) * 1000) / 1000; }
+  #timeAt(x) { const origin = this.#data.range?.start ?? 0; return Math.round(Math.max(origin, Math.min(this.#data.range?.end ?? this.#data.duration, origin + (x - 120 + this.#scroll.scrollLeft) / this.#scale)) * 1000) / 1000; }
   #hit(x, y) { return this.#hits.findLast(hit => x >= hit.x && x <= hit.x + hit.width && y >= hit.y && y <= hit.y + hit.height); }
   #down(event) {
     if (this.#disabled || event.button !== 0) return;
     const point = this.#point(event); if (point.x < 120) return;
     this.#canvas.focus(); this.#canvas.setPointerCapture(event.pointerId);
     const hit = this.#hit(point.x, point.y), time = this.#timeAt(point.x);
+    if (this.#mode === 'dub') {
+      if (hit?.kind === 'Generate' || hit?.kind === 'Reference') { this.#onEdit({ kind: hit.kind, editId: hit.item.id }); return; }
+      if (hit && ['Dub', 'FadeIn', 'FadeOut'].includes(hit.kind)) {
+        this.#selected = { kind: 'Dub', id: hit.item.id, editId: hit.item.editId }; this.#onSelect(this.#selected);
+        if (this.#dubTool === 'cut' && hit.kind === 'Dub') this.#onChange({ type: 'split', editId: hit.item.editId, blockId: hit.item.id, time });
+        else { const edge = Math.abs(point.x - hit.x) <= 7 ? 'start' : Math.abs(point.x - hit.x - hit.width) <= 7 ? 'end' : null; this.#drag = { hit, edge, startX: point.x, x: point.x, time, current: time, moved: false }; }
+      } else if (hit?.kind === 'Edit') { this.#selected = { kind: 'Edit', id: hit.item.id, editId: hit.item.id }; this.#onSelect(this.#selected); }
+      else if (point.y < 28) this.#onSeek(time);
+      this.draw(); return;
+    }
     if (this.#mode === 'edit') {
       if (hit?.kind === 'Pencil') this.#onEdit(hit.selection);
       else if (hit?.kind === 'Word') this.selectSourceWord(hit.item.id, event.shiftKey);
@@ -76,9 +88,17 @@ export class Timeline {
   #move(event) {
     const point = this.#point(event);
     if (this.#drag) {
-      this.#drag.x = point.x; this.#drag.current = this.#timeAt(point.x); this.#drag.moved ||= Math.abs(point.x - this.#drag.startX) > 4; this.draw();
+      this.#drag.x = point.x; this.#drag.current = this.#timeAt(point.x);
+      if (this.#mode === 'dub' && this.#snap && this.#drag.edge) {
+        const block = this.#drag.hit.item, take = this.#data.takes?.[block.editId];
+        const boundaries = (take?.words ?? []).flatMap(word => [word.start, word.end]).map(time => block.start + (time - block.sourceStart) / block.speed);
+        const nearest = boundaries.sort((a, b) => Math.abs(a - this.#drag.current) - Math.abs(b - this.#drag.current))[0];
+        if (Math.abs(nearest - this.#drag.current) * this.#scale < 10) this.#drag.current = nearest;
+      }
+      this.#drag.moved ||= Math.abs(point.x - this.#drag.startX) > 4; this.draw();
     } else {
       const hit = this.#hit(point.x, point.y);
+      if (this.#mode === 'dub') { this.#canvas.style.cursor = hit && ['Dub', 'FadeIn', 'FadeOut'].includes(hit.kind) ? this.#dubTool === 'cut' ? 'crosshair' : hit.kind !== 'Dub' || Math.min(Math.abs(point.x - hit.x), Math.abs(point.x - hit.x - hit.width)) < 7 ? 'ew-resize' : 'grab' : hit ? 'pointer' : 'default'; return; }
       if (this.#mode === 'edit') { this.#canvas.style.cursor = hit ? 'pointer' : 'default'; this.#canvas.title = hit?.kind === 'Pencil' ? 'Create replacement dialogue' : ''; return; }
       const hover = hit && ['Segment', 'GrowStart', 'GrowEnd'].includes(hit.kind) ? hit.item.id : null;
       if (hover !== this.#hover) { this.#hover = hover; this.draw(); }
@@ -87,6 +107,17 @@ export class Timeline {
   }
   #up() {
     const drag = this.#drag; this.#drag = null; this.draw(); if (!drag) return;
+    if (this.#mode === 'dub') {
+      if (!drag.moved) return;
+      const block = drag.hit.item, change = { type: 'block', editId: block.editId, blockId: block.id }, duration = block.end - block.start;
+      if (drag.hit.kind === 'FadeIn') change.fadeIn = Math.max(0, Math.min(duration - block.fadeOut, drag.current - block.start));
+      else if (drag.hit.kind === 'FadeOut') change.fadeOut = Math.max(0, Math.min(duration - block.fadeIn, block.end - drag.current));
+      else if (!drag.edge) change.start = block.start + drag.current - drag.time;
+      else if (this.#dubTool === 'scale') { const start = drag.edge === 'start' ? drag.current : block.start, end = drag.edge === 'end' ? drag.current : block.end; change.start = start; change.speed = (block.sourceEnd - block.sourceStart) / (end - start); }
+      else if (drag.edge === 'start') { change.start = drag.current; change.sourceStart = block.sourceStart + (drag.current - block.start) * block.speed; }
+      else change.sourceEnd = block.sourceEnd + (drag.current - block.end) * block.speed;
+      this.#onChange(change); return;
+    }
     if (!drag.hit) {
       const start = Math.min(drag.time, drag.current), end = Math.max(drag.time, drag.current);
       this.#onCreate(drag.kind, start, end > start + .005 ? end : Math.min(this.#data.duration, start + (drag.kind === 'Word' ? .25 : 2)));
@@ -110,6 +141,7 @@ export class Timeline {
     }
   }
   draw() {
+    if (this.#mode === 'dub') { this.#drawDub(); return; }
     const width = this.#scroll.clientWidth; if (!width) return;
     const ratio = devicePixelRatio || 1;
     this.#canvas.width = width * ratio; this.#canvas.height = 222 * ratio;
@@ -179,5 +211,60 @@ export class Timeline {
     ctx.restore(); ctx.fillStyle = '#f1f7fc'; ctx.fillRect(0, 0, 120, 222);
     ctx.fillStyle = '#38566e'; ctx.font = '600 11px Segoe UI';
     for (const [text, y] of [['MOVIE TIME', 17], [this.#mode === 'edit' ? 'Edits' : 'Ignore sections', 52], ['Segments', 104], ['Words', 168]]) ctx.fillText(text, 12, y);
+  }
+  #drawDub() {
+    const width = this.#scroll.clientWidth; if (!width) return;
+    const ratio = devicePixelRatio || 1, height = 278, ctx = this.#context;
+    this.#canvas.width = width * ratio; this.#canvas.height = height * ratio; this.#canvas.style.width = `${width}px`; this.#canvas.style.height = `${height}px`;
+    ctx.scale(ratio, ratio); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height); this.#hits = [];
+    const range = this.#data.range ?? { start: 0, end: this.#data.duration }, left = this.#scroll.scrollLeft;
+    const x = time => 120 + (time - range.start) * this.#scale - left;
+    ctx.save(); ctx.beginPath(); ctx.rect(120, 0, width - 120, height); ctx.clip();
+    const step = [.1, .25, .5, 1, 2, 5, 10, 30, 60, 120, 300].find(value => value * this.#scale >= 65) ?? 600;
+    for (let time = Math.floor((range.start + left / this.#scale) / step) * step; x(time) <= width; time += step) {
+      ctx.strokeStyle = '#e0eaf3'; ctx.beginPath(); ctx.moveTo(x(time), 24); ctx.lineTo(x(time), height); ctx.stroke(); ctx.fillStyle = '#38566e'; ctx.font = '11px Segoe UI'; ctx.fillText(`${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`, x(time) + 3, 17);
+    }
+    const block = (kind, item, y, h, color, text) => {
+      const start = x(item.start), w = Math.max(2, (item.end - item.start) * this.#scale);
+      if (start + w < 120 || start > width) return;
+      ctx.fillStyle = color; ctx.fillRect(start, y, w, h); ctx.strokeStyle = this.#selected?.id === item.id ? '#1263ad' : '#9ab2c5'; ctx.lineWidth = this.#selected?.id === item.id ? 2 : 1; ctx.strokeRect(start + .5, y + .5, Math.max(0, w - 1), h - 1);
+      ctx.save(); ctx.beginPath(); ctx.rect(start + 3, y + 1, Math.max(0, w - 6), h - 2); ctx.clip(); ctx.fillStyle = '#38566e'; ctx.font = '12px Segoe UI'; ctx.fillText(text, start + 5, y + h / 2 + 4); ctx.restore();
+      this.#hits.push({ kind, item, x: start, y, width: w, height: h }); return { start, w };
+    };
+    for (const segment of this.#data.segments) {
+      if (segment.end < range.start + left / this.#scale || segment.start > range.start + (left + width) / this.#scale) continue;
+      const color = this.#palette[[...segment.id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % this.#palette.length];
+      block('Segment', segment, 166, 33, '#edf2f6', segment.text || 'Empty segment');
+      for (const word of segment.words) block('Word', word, 220, 31, '#f0f4f7', word.word);
+      for (const edit of (this.#data.edits ?? []).filter(edit => edit.segmentId === segment.id)) {
+        const geometry = block('Edit', edit, 116, 32, edit.enabled ? color : '#e3e8ed', `${edit.enabled ? '' : 'Off · '}${edit.replacement}`);
+        if (geometry && geometry.w > 42) for (const [kind, label, offset] of [['Reference', '✎', 39], ['Generate', '↻', 19]]) {
+          const position = geometry.start + geometry.w - offset; ctx.fillStyle = '#1263ad'; ctx.fillRect(position - 1, 117, 19, 30); ctx.fillStyle = '#fff'; ctx.font = '16px Segoe UI'; ctx.fillText(label, position + 1, 138);
+          this.#hits.push({ kind, item: edit, x: position - 1, y: 117, width: 19, height: 30 });
+        }
+      }
+    }
+    for (const item of this.#data.blocks ?? []) {
+      const geometry = block('Dub', item, 32, 68, item.enabled === false ? '#e3e8ed' : '#cee8ff', ''); if (!geometry) continue;
+      const { start, w } = geometry, take = this.#data.takes?.[item.editId];
+      ctx.save(); ctx.beginPath(); ctx.rect(start + 2, 33, Math.max(0, w - 4), 66); ctx.clip();
+      ctx.strokeStyle = '#447fae'; ctx.lineWidth = 1;
+      const peaks = take?.waveform ?? [];
+      for (let pixel = Math.max(0, Math.floor(120 - start)); pixel < Math.min(w, width - start); pixel += 2) {
+        const sourceTime = item.sourceStart + pixel / this.#scale * item.speed, index = Math.floor(sourceTime / take.duration * peaks.length), peak = peaks[index] ?? 0;
+        ctx.beginPath(); ctx.moveTo(start + pixel, 68 - peak * 18); ctx.lineTo(start + pixel, 68 + peak * 18); ctx.stroke();
+      }
+      ctx.fillStyle = '#173650'; ctx.font = '600 11px Segoe UI'; ctx.fillText(`◷ ${Number(item.speed.toFixed(3))}x`, start + 5, 46);
+      for (const word of take?.words ?? []) { const position = start + (word.start - item.sourceStart) / item.speed * this.#scale; if (word.end > item.sourceStart && word.start < item.sourceEnd) { ctx.font = '10px Segoe UI'; ctx.fillText(word.word, Math.max(start + 3, position), 94); } }
+      ctx.strokeStyle = '#1263ad'; ctx.beginPath(); ctx.moveTo(start, 99); ctx.lineTo(x(item.start + item.fadeIn), 35); ctx.lineTo(x(item.end - item.fadeOut), 35); ctx.lineTo(start + w, 99); ctx.stroke(); ctx.restore();
+      for (const [kind, position] of [['FadeIn', x(item.start + item.fadeIn)], ['FadeOut', x(item.end - item.fadeOut)]]) {
+        ctx.fillStyle = '#1263ad'; ctx.beginPath(); ctx.arc(position, 36, 5, 0, Math.PI * 2); ctx.fill(); this.#hits.push({ kind, item, x: position - 7, y: 29, width: 14, height: 14 });
+      }
+    }
+    if (this.#drag?.moved) { ctx.strokeStyle = '#1263ad'; ctx.setLineDash([5, 3]); ctx.strokeRect(x(this.#drag.current), 32, 2, 68); ctx.setLineDash([]); }
+    ctx.strokeStyle = '#b94522'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x(this.#time), 25); ctx.lineTo(x(this.#time), height); ctx.stroke();
+    for (const edge of [range.start, range.end]) { ctx.strokeStyle = '#597991'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x(edge), 24); ctx.lineTo(x(edge), height); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.restore(); ctx.fillStyle = '#f1f7fc'; ctx.fillRect(0, 0, 120, height); ctx.fillStyle = '#38566e'; ctx.font = '600 11px Segoe UI';
+    for (const [text, y] of [['MOVIE TIME', 17], ['Dubs', 69], ['Edits', 137], ['Segments', 188], ['Words', 241]]) ctx.fillText(text, 12, y);
   }
 }

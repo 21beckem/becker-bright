@@ -12,6 +12,52 @@ class WhisperXTranscriber:
     def from_object(cls, values=None):
         return cls()
 
+    def align(self, input_path, output_path, text, options, report_phase):
+        import torch
+        import whisperx
+
+        report_phase("loading_audio")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        audio = whisperx.load_audio(str(input_path))
+        duration = len(audio) / 16000
+        language = options["lang"]
+        report_phase("aligning")
+        model, metadata = whisperx.load_align_model(language_code=language, device=device)
+        try:
+            aligned = whisperx.align(
+                [{"start": 0.0, "end": duration, "text": text}],
+                model, metadata, audio, device, return_char_alignments=False,
+            )
+        finally:
+            del model
+            gc.collect()
+            if device == "cuda":
+                torch.cuda.empty_cache()
+        report_phase("writing")
+        segments = []
+        for raw in aligned["segments"]:
+            words = []
+            for raw_word in raw.get("words", []):
+                word = {"word": raw_word["word"]}
+                for field in ("start", "end", "score"):
+                    if raw_word.get(field) is not None:
+                        word[field] = float(raw_word[field])
+                words.append(word)
+            segments.append({"id": f"seg-{len(segments):08d}", "start": float(raw["start"]),
+                             "end": float(raw["end"]), "text": raw["text"].strip(), "words": words})
+        temporary_path = output_path.with_name(f".{output_path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            with temporary_path.open("x", encoding="utf-8") as output_file:
+                json.dump({"schema_version": 1, "segments": segments}, output_file,
+                          ensure_ascii=False, allow_nan=False, indent=2)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+            os.replace(temporary_path, output_path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+        return {"out": str(output_path), "segments": len(aligned["segments"]),
+                "duration": duration, "lang": language}
+
     def transcribe(self, input_path, output_path, options, report_phase):
         import torch
         import whisperx
