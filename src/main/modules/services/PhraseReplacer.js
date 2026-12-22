@@ -19,8 +19,8 @@ export class PhraseReplacer {
       const normalized = tokens.map(word => this.normalize(word));
       const hits = [];
       for (let index = 0; index < tokens.length;) {
-        const phrase = phrases.find(item => item.words.every((word, offset) => normalized[index + offset] === word));
-        if (phrase) { hits.push({ start: index, end: index + phrase.words.length, ...phrase }); index += phrase.words.length; }
+        const matches = phrases.filter(item => item.words.every((word, offset) => normalized[index + offset] === word)), phrase = matches[0];
+        if (phrase) { hits.push({ start: index, end: index + phrase.words.length, ...phrase, categories: [...new Set(matches.filter(item => item.words.length === phrase.words.length).map(item => item.category))] }); index += phrase.words.length; }
         else index++;
       }
       if (!hits.length) continue;
@@ -49,10 +49,14 @@ export class PhraseReplacer {
           output.push(prefix + replacement + suffix);
           i = hit.end;
         }
-        edits.push({ segmentId: segment.id, start, end, original: tokens.slice(lower, upper).join(' '), replacement: output.join(' '), categories: [...new Set(span.hits.map(hit => hit.category))], reason: 'phrase table', kind: 'phrase', status: 'proposed' });
+        edits.push({ segmentId: segment.id, start, end, original: tokens.slice(lower, upper).join(' '), replacement: output.join(' '), categories: [...new Set(span.hits.flatMap(hit => hit.categories))], reason: 'phrase table', kind: 'phrase', status: 'proposed' });
       }
     }
     return edits;
+  }
+  studioProposals(transcript) {
+    return this.proposals(transcript).map(edit => ({ ...edit, scope: 'words',
+      wordIds: transcript.segments.find(segment => segment.id === edit.segmentId).words.filter(word => word.start < edit.end && word.end > edit.start).map(word => word.id) }));
   }
   cleanText(text) {
     const phrases = [];

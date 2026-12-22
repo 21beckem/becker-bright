@@ -1,6 +1,79 @@
 # Manual Node processing
 
-The main way to exercise these services is now `npm start` from the repository root, then [the test page](http://127.0.0.1:8787). The server invokes the classes below directly. The CLI remains available for individual tests.
+Run `npm start` from the repository root, then open [Bright Studio](http://127.0.0.1:8787). The first Studio view is Library. The existing [processing test page](http://127.0.0.1:8787/legacy) remains available; the server invokes the classes below directly. The CLI remains available for individual tests.
+
+## Studio Library
+
+Library can run independently of the speech services: use `npm run start:node` for Library-only testing. Node and FFprobe on `PATH` are required to validate video files. Adding a title does not start processing.
+
+1. Click **Add title**, enter the full path of an existing video on the server computer, and click **Check video**. Quoted paths copied from Explorer are accepted.
+2. Select the audio track and click **Add to library**. Repeat for your second video.
+3. Click either title name to open its workspace. The side panel shows the original path, audio-track number, workspace path, and last-opened time. Search filters by title name.
+4. To register existing work, choose **Existing workspace** and enter the folder containing its `title.json`. This preserves its saved artifacts. Bare CLI folders without a title record can first be opened through the processing test page with their source video and correct audio track, creating the title record.
+5. Refresh the page and restart the server. Registered titles, their identifiers, and last-opened times persist. The last selected title is restored when its workspace is available.
+
+The index is `library.json` in the configured `stateDirectory` (default `work/server`). New title folders go under `workspaceDirectory` (default `work/titles`). Originals stay in their original locations. Paths refer to the server machine; this milestone uses path entry rather than uploading movie files. Duplicate workspaces and repeat imports of the same source/audio-track pair return the existing entry.
+
+Missing sources/workspaces remain in the list with an availability message; reconnect the drive or restore the path and click **Refresh**. A failed open preserves the current selection. Save and connection failures appear above the list. If registration created a workspace but the library index could not be saved, the error includes that workspace path so it can be registered after resolving the disk problem. Disconnected requests are never automatically retried.
+
+Opening a Library title enters Original Transcript or its most recently used editing view in this browser. Edit and Dub are available after selecting a title. Review remains disabled until its implementation milestone. Cover art and disc intake remain deferred.
+
+Verification: `node src/main/tests/library.test.js` generates two tiny videos and exercises actual FFprobe, registration, track selection, duplicate detection, workspace preservation, unavailable files, corrupted indexes, simulated disk-full failures, the WebSocket protocol, and server restart. Fixtures use temporary folders and do not alter your library.
+
+## Studio Original Transcript
+
+Restart the server after updating, then open a title from Library. Use `npm start` (or `begin.bat`) for transcription with the supervised Python speech service. `npm run start:node` supports manual editing and previews, and transcription if an STT service is already running separately. FFmpeg/FFprobe must be on `PATH`.
+
+- **Preview:** Play/Pause, ±5 seconds, click the timeline ruler, or enter a movie position in seconds and click Go. Time displays are original movie timestamps. The server renders browser-playable original windows using the title's selected audio track; first playback/seeking may briefly show Preparing preview. The next window is prefetched during playback. `previewWindowSeconds` config defaults to 90. Previews are cached separately under the title's `previews` folder.
+- **Manual words:** Click Add word at the playhead, or click/drag an empty part of the word track, then type its text. Each block contains one word; adding/removing separate words is manual. Text autosaves after a short pause. Select a word for precise start/end values, or drag its edges on the timeline. Words cannot overlap.
+- **Segments:** A word automatically joins its enclosing segment or creates its own segment. Nonempty segment boundaries follow the first/last word. Empty segments remain valid placeholders. Add an empty segment, type a whole line in its inspector, and leave the field to create evenly spaced estimated word blocks. Drag segment edges to transfer whole words, use the plus controls, or drop a segment onto another to merge. Split at playhead uses the next word start. No word is orphaned. Empty-segment timing is editable directly; nonempty timing snaps to word boundaries. Shrinking transfers released words to a neighbor or creates a segment to retain them.
+- **Ignore:** Add an ignore section at the playhead or drag on the ignore track. Edit its numeric times or drag its boundaries. Ignore sections cannot overlap segments or each other. Transcription receives only non-ignored audio, with results mapped back to movie time. Ignore does not cut or mute the original movie.
+- **Transcription:** Transcribe extracts the selected audio automatically and runs the existing speech service. A gray progress overlay locks this view. Re-transcription asks before replacement and retains one previous working transcript, including manual corrections and ignore sections, available through Restore previous transcript. Failed or interrupted work does not replace the saved transcript. On reconnect, the page checks ongoing work rather than replaying the request.
+- **Saved work:** Autosaves use a title identity and expected revision. Conflicting requests require reload. Save errors remain visible and do not claim success. Navigation flushes pending edits. Invalid/unsaved fields must be corrected or explicitly discarded with Reload; browser navigation warns about pending work. The original transcript is preserved; a separate working transcript has stable segment/word identities. Missing or overlapping source timing is visibly marked as estimated for correction.
+- **Dependencies:** A change that removes the validity of existing edits/dubs asks before clearing them. Confirmed clearing removes dependent records from the active workspace without a restore feature, preserves unrelated word edits, and invalidates dependent output pointers. Other dubs/references may produce a broad listening warning. Transcript replacement recovery contains transcript data only, not removed edits or dubs.
+
+Suggested manual check: create a word, adjust its timing, add/fill an empty segment, merge/split segments, add an ignore region in a gap, reload, transcribe, then re-transcribe and restore. Check that the preview and moving playhead agree, and that the same words/timing return after restarting the server. Automated checks: `node src/main/tests/transcript-studio.test.js`; these use real FFmpeg and a fake speech client. Real recognition quality still needs a listening check.
+
+## Studio Edit View
+
+Restart the server and refresh Studio after updating, select a title, then choose **Edit**. Preview remains original audio during this milestone. Generation and audible replacement fitting belong to Dub.
+
+- Click a pencil on an available word or segment to create a replacement block. For a phrase, select its first word and Shift-click the last word in the same segment, then click **Create edit**. Source-word buttons in the inspector support the same selection. Covered words and whole segments with existing word edits have no available pencil. Disabled edits still reserve their source words.
+- A manual edit starts with the original wording in the **Manual** category. Enter replacement dialogue in the inspector; it autosaves after a short pause and may contain multiple words. The source text/timing is read-only and edit blocks cannot be resized. Empty replacement text is rejected. Delete an edit to choose a different source span.
+- **Enabled categories** control automatic detection and which saved edits apply. Strong language, Mild language, Sexual content, and Manual start enabled; Religious language starts off. Assign one or more categories to each edit. Any enabled assigned category enables that edit. Turning categories off preserves saved edits and generated recordings; turning them back on restores their use. `studioEditCategories` config supplies defaults for new workspaces.
+- **Run automatic editing** receives original dialogue and fixed existing replacements, uses phrase suggestions in context, and adds only replacements that do not overlap saved work. It processes configurable batches (`editPlanningBatchSegments`, default 60). Existing manual/automatic/disabled edits are preserved on reruns. Source detections left unresolved and conflicting/invalid AI proposals appear in Warnings. Warnings do not impose an approval gate.
+- Changing wording or deleting an edit asks before clearing its dependent dub records. Category changes preserve audio. Transcript changes continue to use scoped clearing; whole-segment edits depend on the whole segment, and adding a word inside an edited phrase invalidates that phrase's coverage. Unrelated word edits remain.
+- Edits persist in the title workspace and use both transcript and edit revisions to reject stale requests. **Reload** can discard unsaved text after confirmation. A failed save or provider request preserves the last saved work. Automatic work continues after browser disconnect; reconnect checks saved state instead of replaying requests.
+
+Filter vocabulary and topic files now default to `config/filters/swears.json` and `config/filters/topics.txt`. Existing explicit `phraseTablePath`/`topicsPath` overrides are still honored; old-scripts copies remain for legacy compatibility. The default vocabulary was copied unchanged. Use the existing rewrite-provider configuration for actual automatic editing. Tests and browser verification use a fake provider and do not establish real wording quality.
+
+Suggested check: create a word edit and a Shift-selected phrase edit, change wording/categories, turn a category off/on, reload, run automatic editing twice, and verify saved manual wording remains. Also create a whole-segment edit in a separate segment and confirm its source words become unavailable for new edits. Automated checks: `node src/main/tests/edit-studio.test.js`.
+
+## Studio Dub View
+
+Restart with `npm start` (or `begin.bat`), refresh Studio, open a title, and choose **Dub**. Both supervised speech services are needed: TTS generates the line and STT force-aligns its known text without re-transcription. Restart any separately running older STT service so it supports `stt.align`.
+
+1. Select an edit and open **Reference**. Choose original segment lines or **Use current segment**. Audition the assembled reference; Repeat is a count. Typing a new name and leaving the field saves/links it. Existing names offer linking or a private copy; the lit link offers clear/private-copy unlinking. Shared selection changes preserve generated audio with a reference-changed notice.
+2. Click **Generate**. First generation synthesizes the full clean line once, aligns it, and copies the full recording into independent sources for compatible undubbed edits in the same segment. Unassigned siblings receive private reference selections. Different explicit references are respected. **Regenerate** creates one take for that edit only. The dropdown restores old takes and their arrangements.
+3. Listen to **New audio** and compare **Original audio** at the same position. Missing/unplaced dubs play original audio. Server windows use the export composer, pause while refreshing, and stop at neighborhood breaks. Previous/Next jumps between merged neighborhoods (30 seconds each side, expanded to segment boundaries).
+4. Drag a dub body to move it. **Trim** changes source boundaries; **Scale** changes speed. Fade dots/numeric fields adjust complementary original/dub fades. Word snap attracts edges to generated-word boundaries. Numeric speed accepts any finite positive value, independently of automatic fitting limits. Volume multiplies the initial matched level.
+5. **Split at playhead** or **Cut** creates pieces sharing the recording. **Split into word pieces**, phrase/word-target refits, and **Fit full segment** explicitly replace only this take's arrangement without generating speech. A full-segment fit may conflict with another dub; resolve that yourself. Trims stay inside the recording. There is no persisted undo.
+6. Active pieces cannot overlap; rejected adjustments preserve saved state. If a new recording cannot be placed at default speed, it is kept **unplaced** while the previous take remains selected. Select it and adjust start/speed to place it. Regeneration never removes old takes.
+7. Reload/restart to check persistence. Upstream wording/dependency changes confirm before clearing the affected edit's take history. Unrelated takes survive; category changes retain recordings. Supported surround sources replace the center channel. Stereo also fades music/effects mixed into its channels; source separation is not included.
+
+Verification: `node src/main/tests/dub-studio.test.js` uses real FFmpeg, fake speech generation/alignment, actual WebSocket commands, and isolated movies. It covers independent sources/regeneration, take restoration, references, fitting/cuts, overlap/revision protection, unplaced takes, failures/restart, preview/export consistency, and disconnect recovery. Python STT tests cover forced alignment without recognition. Actor likeness, delivery, and real alignment quality need the owner's listening check. Tests make no paid AI calls.
+
+## Studio Review and export
+
+Restart the server and refresh Studio, select a title, and choose **Review**. The large preview plays the whole movie with selected takes in enabled categories. Original/New retains movie position. **Skip to next dub** appears when the next dub is over ten seconds away and lands five seconds before it; the page indicates when no edits remain. Click the read-only timeline or a change summary to seek. There is no save/approval button.
+
+**Export movie** creates a new MKV in a separate workspace attempt, using the same composer as preview. Video is copied, edited audio is default, and original audio is included as another track. The existing assembler retains subtitles, attachments, metadata, and chapters. Missing placed dubs for enabled edits must be completed before export; preview still plays original dialogue there and shows the missing count. Disabling all categories exports unchanged dialogue.
+
+When export finishes, **Download MKV** becomes available. Refresh/reconnect checks server state without replaying export; work continues after disconnection. Editing the composition hides stale download links. Failed export preserves the last successful artifact. Source media is never overwritten. Verification: `node src/main/tests/review-studio.test.js` exercises real composition/assembly, original preservation, revisions, restart, stale downloads, and failure recovery with isolated test movies.
+
+## Processing commands
+
+The Studio dubbing workflow above is independent of these older batch commands.
 
 Node 22 and FFmpeg/FFprobe on `PATH` are required. Services are importable classes in `modules/services/`; `cli.js` provides manual commands. All paths supplied to Python services must be absolute. Use a separate `--work` folder for each title.
 

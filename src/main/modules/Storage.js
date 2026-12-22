@@ -17,6 +17,7 @@ export class Storage {
     finally { await rm(temporary, { force: true }); }
   }
   async exists(path) { try { await stat(path); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } }
+  async fileInfo(path) { const info = await stat(path); return { size: info.size, modified: info.mtimeMs }; }
   async createTemporaryDirectory(parent) { return mkdtemp(resolve(parent, '.reference-')); }
   async remove(path) { await rm(path, { force: true }); }
   async removeDirectory(path) { await rm(path, { recursive: true, force: true }); }

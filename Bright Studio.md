@@ -50,7 +50,7 @@ The user can:
 - Precisely trim word start and end times.
 - Add segments and resize them, including separating multiple speakers initially recognized in one segment.
 
-Every word belongs to exactly one segment, but a segment may have no words. A new word wholly inside an existing segment belongs to that segment. Creating a word outside existing segments also creates a segment with the same extent. Segments can be merged by dragging them over one another; words must never become orphaned. Segment edges snap to word boundaries. Exact behavior when a new word crosses existing segment boundaries remains to be specified.
+Every word belongs to exactly one segment, but a segment may have no words. A new word wholly inside an existing segment belongs to that segment. Creating a word outside existing segments also creates a segment with the same extent. Segments can be merged by dragging them over one another; words must never become orphaned. Segment edges snap to word boundaries. Nonempty segment extents always run from the start of the first word to the end of the last word. Words cannot overlap, including at segment boundaries. A normal word text field represents one word; the user adds/removes other word blocks manually. One-word segments may expand and merge like other segments.
 
 Upstream changes warn before clearing dependent downstream work. After confirmation, remove that dependent work without a recovery feature. Clearing remains scoped to dependencies; unrelated work is preserved. The original movie remains untouched. This does not remove the separate requirement for a recoverable transcript version when explicitly replacing a transcript by re-transcribing.
 
@@ -61,6 +61,10 @@ This view creates replacement dialogue. Every edit requires a dub; manual audio 
 ### Automatic editing
 
 An AI edit button runs contextual rewriting and profanity filters. Its edits are added automatically and considered approved, just like manually created edits. The studio does not impose a review gate before dubbing or use.
+
+Automatic editing adds replacements only in uncovered source spans and preserves all existing edits, including category-disabled edits. Conflicting or invalid proposals and unresolved detections remain visible as warnings. AI receives full original segment context and existing replacement wording, while the saved edit covers only its selected source words. Re-running automatic editing never silently replaces saved wording.
+
+Category toggles control detection and application of saved edits. Disabling a category preserves its edits, dubs, and source-word reservations. An edit with several categories applies when any assigned category is enabled. Manual edits start in the Manual category; the inspector can assign one or more categories. Initial enabled categories are Strong language, Mild language, Sexual content, and Manual; Religious language is available but initially off. Defaults live in configuration.
 
 ### Timeline
 
@@ -83,6 +87,11 @@ Original word blocks show their text. Related blocks share their segment's color
 - Editing an entire segment disables all its original words for further edits.
 - Editing one or more individual words prevents creating a conflicting whole-segment edit. Several separate word edits in a segment are allowed.
 - Each original word can be covered by at most one edit.
+- To select a phrase, click its first word and Shift-click its last word within the same segment, then choose Create edit. Source words in the inspector support the same selection.
+- A new manual block starts with the source wording and shows an unchanged-wording warning until corrected. Replacement text can contain several words; empty replacement text does not represent muting.
+- Whole-segment edits depend on the whole segment. Word-range edits depend on their selected words and their consecutive ownership; inserting a new word inside that range requires the usual dependency-clearing decision.
+- Changing replacement wording or deleting an edit asks before removing its dependent dubbing work. Category changes preserve generated recordings.
+- This milestone previews original audio; audible replacement preview belongs to the Dub milestone.
 
 The originally proposed trash action meant audible removal of dialogue. That feature is explicitly left out for now.
 
@@ -108,6 +117,8 @@ Overlapping neighborhoods should merge. Separate neighborhoods have visible brea
 - There is no automatic or bulk dub button: references must be selected for the edits first.
 - Each edit block has a generate / regenerate icon and a reference-pencil icon.
 - Generation creates a dub block above the edited span.
+- On first generation, synthesize the full line with its enabled replacements once, then copy the full recording into independent sources for other undubbed edits in that segment using the same reference. Unassigned siblings receive a private copy of the chosen reference selections. An explicitly different reference is respected and generated separately. Regenerating any one edit subsequently changes only that edit.
+- Each click creates one take. A dropdown beside Generate selects previous takes and restores their own arrangements. A successful new take is selected; a recording that cannot be placed without overlap or leaving the movie is retained as an unplaced take while the previous selected take remains active. Selecting that recording exposes its placement fields.
 - Regeneration creates a new take and fits it afresh using the configured fitting option, rather than carrying adjustments over from the previous take.
 - Keep previous takes available for comparison and selection. Repeated generation must not destroy a take the user wants to keep.
 - Each take retains its own arrangement and adjustments. Selecting a previous take restores that take's arrangement.
@@ -124,6 +135,10 @@ Overlapping neighborhoods should merge. Separate neighborhoods have visible brea
 - With the trim tool selected, dragging an edge trims or extends the selected source audio.
 - With the scale tool selected, dragging an edge changes playback speed to fit that window without adding or removing source content.
 - Expose fitting the replacement as one whole phrase versus fitting with individual word timing targets.
+- Whole-phrase fitting is the default. Word targets use corresponding words and unchanged-word anchors; unmatched many-to-many runs share a phrase window. Automatic fitting retains the current 0.75–1.35× defaults without discarding replacement speech. Manual speed has no configured minimum/maximum beyond being a finite positive number. Fades shrink proportionally when a shorter trim or faster speed needs the space.
+- Dub pieces cannot overlap other active pieces. Conflicting moves, trims, scales, take selections, and refits leave the saved arrangement intact. Disabled categories preserve takes and arrangements; enabling a conflicting arrangement requires resolving the overlap first.
+- Automatic refitting can restore a phrase, apply word targets, split replacement words into independent pieces, or fit the full generated recording to its original segment. Refitting changes only the selected take and never calls TTS. A full-segment fit that overlaps another dub is rejected.
+- Automatic volume matching supplies an initial level, retained when a block is split. Each piece has a separate user volume multiplier. Supported surround sources replace the center channel; stereo replaces both channels, including music/effects mixed into them. Source separation is not included.
 - Keep generation context separate from the replacement span: an entire line may be generated while only a word or phrase is inserted.
 
 ### Reference selection panel
@@ -136,6 +151,8 @@ Clicking an edit block's reference pencil opens a panel containing:
 - A link icon beside the dropdown, lit when the edit shares a named reference.
 - Total reference duration and a play button to audition the assembled reference.
 - A repeat control for the reference.
+
+Selections start empty, with an explicit Use current segment shortcut. Repeat is a count, initially one. Audition reports the assembled duration and can loop independently. Movie preview and reference audition never play simultaneously.
 
 Typing a new custom name saves the current selections under that name and links the edit to that reference.
 
@@ -154,6 +171,8 @@ Selecting an existing named reference when the edit already has selections offer
 There is no option in this selection dialog to overwrite the named reference with the edit's current selections. Shared references are changed through their linked selection list.
 
 When a shared reference changes, existing dubs made from it are marked "reference changed" and their audio is preserved. Updated reference content is used only when the user explicitly regenerates.
+
+Preview pauses and clears the old window while rendering a saved adjustment. Original/New comparison retains movie position. Neighborhood playback stops at visible breaks; Previous/Next jumps explicitly to the next neighborhood. Edits without placed dubs retain original audio and remain visibly marked as needing a dub.
 
 ## 5. Review view
 
@@ -196,7 +215,7 @@ First compare references using full-line generation and extraction; then compare
 
 - Implement and verify one view at a time, starting with Library.
 - Use the annotated layouts as the interaction direction; settle remaining boundary cases before the corresponding view is implemented.
-- Define new-word behavior across existing segment boundaries and any remaining segment/ignore-boundary cases.
+- Original Transcript interaction rules are settled: word-anchored nonempty segments, no overlapping words, expandable one-word segments, and no automatic splitting of a word text field.
 - Define fitting controls and server-rendered preview-window behavior in detail before implementing playback and dubbing.
 - Define dependency-scoped clearing without recovery for upstream changes; retain the separate named-reference change behavior described above.
 - Agree on object responsibilities and structural changes with the owner before implementation.

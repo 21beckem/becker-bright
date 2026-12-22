@@ -39,7 +39,33 @@ The second and third items are implemented: contextual AI rewriting receives ori
 
 The first server-controlled workflow is implemented. `npm start` (also `begin.bat`) starts Node and supervises the Python services. A plain browser test page operates the processing stages and review/correction flow through the shared message envelope. `Title` saves the workspace and attempts, one mutation runs at a time, and interrupted work is flagged on restart. Durable queue/retry scheduling remains deferred. Integrated tests use real FFmpeg and fake speech/AI execution, including process ownership, connection reuse, browser disconnect, stale output protection, and restart recovery.
 
-The processing code also still points to `old-scripts/swears.json` and `old-scripts/topics.txt`. Those are active configuration data, despite the folder name. Move them to an application configuration location with compatibility handling when revising the filter configuration; retiring the old executable scripts does not yet make the whole directory unused.
+The processing code previously pointed to `old-scripts/swears.json` and `old-scripts/topics.txt`. Edit View moved the default configuration data to `config/filters/`, copying the existing vocabulary unchanged. Explicit old-path configuration and fallback remain supported; old-scripts data copies therefore still serve legacy compatibility.
+
+## Studio Transcript implementation
+
+After owner verification of Library, the owner approved Original Transcript with word-anchored segment extents, non-overlapping words, expandable one-word segments, and manual addition/removal of word blocks (no automatic split when typing spaces in a word field). The approved objects and current command contracts are recorded in architecture.md and the protocol README.
+
+Studio now supports original preview windows, a shared timeline/playback controller, manual words/segments/ignore regions, autosave with revision checks, transcription of non-ignored regions, confirmed replacement, and restoring one previous working transcript. The original media and raw recognition artifacts are retained. Confirmed upstream dependency clearing removes affected active edit/dub records without a recovery UI; this supersedes the earlier stale-approval workflow for Studio-owned transcripts. Legacy correction commands remain available for older workspaces.
+
+Automated integration checks use real FFmpeg/FFprobe and fake recognition. Browser checks exercise manual creation/timing, empty-segment entry, original-time seeking between preview windows, recognition through a fake speech WebSocket service, replacement/restore, and reload persistence. Actual model recognition quality and full-film playback still require the owner's manual test. No emotion-transfer or dubbing fitting capability is added by this view.
+
+## Studio Edit implementation
+
+The owner approved the Edit responsibilities and interaction recommendations after verifying Transcript. Edit supports word/whole-segment pencils, Shift-selected consecutive phrases, autosaved replacement wording, category assignment, and category toggles that control detection/application while retaining saved edits/dubs/reservations. Default enabled categories preserve strong/mild/sexual-content filtering and add Manual; Religious starts off. An edit with several categories applies when any is enabled. No Studio approval gate is added.
+
+Automatic editing keeps all saved wording and adds only non-conflicting source-word replacements. Full original context and fixed existing replacements are supplied to AI; invalid/conflicting output and unresolved phrase detections remain warnings. Wording changes/deletion confirm before removing dependent dubs. Whole-segment and word-range membership changes are included in transcript dependency checks. Metadata changes that leave active audio unchanged preserve existing output pointers.
+
+Automated integration uses real FFmpeg with fake AI, and browser checks cover phrase selection, whole-segment creation, timeline pencils, autosave between views, category off/on behavior, AI reruns, invalid-empty-text recovery, and reload persistence. Real AI wording quality and future replacement-audio preview still need the owner's test/Dub milestone. Tests do not make paid AI requests.
+
+## Studio Dub implementation
+
+The Dub milestone is implemented with owner-approved independent recording copies on first generation, per-edit regeneration and preserved takes, named/private references, forced alignment without recognition, phrase/word fitting and cuts, unrestricted manual positive speed, complementary fades, and server-rendered original/new comparison. New recordings that cannot be placed are retained unplaced for manual adjustment. Dub pieces cannot overlap; upstream clearing includes moved pieces intersected by a new ignore region.
+
+Dub integration checks use real FFmpeg with fake generation/alignment and cover copied-source independence, take restoration, reference sharing/audition, failures, persistence, fitting, overlap/revision guards, unplaced takes, disconnect recovery, and sample-level preview/export consistency. Browser checks cover generation, earlier-take restoration, speed changes, splitting, original/new position, named references/audition, dragging and fade handles, and neighborhood navigation. Actual TTS delivery and WhisperX word boundaries still require the owner's listening check. The app continues to rely on the existing center/stereo-channel approach; background separation is not added.
+
+## Studio Review/export implementation
+
+The owner verified Dub and approved the final Review/export view without further design input. Review reuses composed previews and adds full-movie navigation, a read-only timeline, visible changes, next-dub skipping, and a single export operation. Export tests use real FFmpeg with fake speech fixtures and verify a copied-video MKV with default edited and secondary original audio, original preservation, restart, invalid/stale requests, stale download withdrawal, disabled categories, and retention of a successful export after assembly failure.
 
 ## Research note
 

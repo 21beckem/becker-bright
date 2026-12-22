@@ -5,17 +5,40 @@
   "$defs": {
     "request": {
       "type": "object",
-      "required": ["in", "out", "opts"],
+      "required": [
+        "in",
+        "out",
+        "opts"
+      ],
       "properties": {
-        "in": { "type": "string", "minLength": 1 },
-        "out": { "type": "string", "minLength": 1 },
+        "in": {
+          "type": "string",
+          "minLength": 1
+        },
+        "out": {
+          "type": "string",
+          "minLength": 1
+        },
         "opts": {
           "type": "object",
-          "required": ["lang", "model", "batch"],
+          "required": [
+            "lang",
+            "model",
+            "batch"
+          ],
           "properties": {
-            "lang": { "type": "string", "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)*)$" },
-            "model": { "type": "string", "minLength": 1 },
-            "batch": { "type": "integer", "minimum": 1 }
+            "lang": {
+              "type": "string",
+              "pattern": "^(auto|[a-z]{2,3}(-[A-Za-z0-9]+)*)$"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "batch": {
+              "type": "integer",
+              "minimum": 1
+            }
           },
           "additionalProperties": false
         }
@@ -24,27 +47,126 @@
     },
     "event": {
       "type": "object",
-      "required": ["phase"],
+      "required": [
+        "phase"
+      ],
       "properties": {
-        "phase": { "enum": ["loading_audio", "transcribing", "aligning", "writing"] },
-        "done": { "type": "integer", "minimum": 0 },
-        "total": { "type": "integer", "minimum": 1 },
-        "unit": { "type": "string", "minLength": 1 }
+        "phase": {
+          "enum": [
+            "loading_audio",
+            "transcribing",
+            "aligning",
+            "writing"
+          ]
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        }
       },
       "oneOf": [
-        { "required": ["done", "total", "unit"] },
-        { "not": { "anyOf": [ { "required": ["done"] }, { "required": ["total"] }, { "required": ["unit"] } ] } }
+        {
+          "required": [
+            "done",
+            "total",
+            "unit"
+          ]
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "done"
+                ]
+              },
+              {
+                "required": [
+                  "total"
+                ]
+              },
+              {
+                "required": [
+                  "unit"
+                ]
+              }
+            ]
+          }
+        }
       ],
       "additionalProperties": false
     },
     "result": {
       "type": "object",
-      "required": ["out", "segments", "duration", "lang"],
+      "required": [
+        "out",
+        "segments",
+        "duration",
+        "lang"
+      ],
       "properties": {
-        "out": { "type": "string", "minLength": 1 },
-        "segments": { "type": "integer", "minimum": 0 },
-        "duration": { "type": "number", "minimum": 0 },
-        "lang": { "type": "string", "minLength": 1 }
+        "out": {
+          "type": "string",
+          "minLength": 1
+        },
+        "segments": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lang": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "alignmentRequest": {
+      "type": "object",
+      "required": [
+        "in",
+        "out",
+        "text",
+        "opts"
+      ],
+      "properties": {
+        "in": {
+          "type": "string",
+          "minLength": 1
+        },
+        "out": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "opts": {
+          "type": "object",
+          "required": [
+            "lang"
+          ],
+          "properties": {
+            "lang": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+            }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     }
@@ -52,20 +174,122 @@
   "oneOf": [
     {
       "allOf": [
-        { "$ref": "envelope.schema.json" },
-        { "properties": { "t": { "const": "req" }, "op": { "const": "stt.transcribe" }, "d": { "$ref": "#/$defs/request" } } }
+        {
+          "$ref": "envelope.schema.json"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "req"
+            },
+            "op": {
+              "const": "stt.transcribe"
+            },
+            "d": {
+              "$ref": "#/$defs/request"
+            }
+          }
+        }
       ]
     },
     {
       "allOf": [
-        { "$ref": "envelope.schema.json" },
-        { "properties": { "t": { "const": "evt" }, "op": { "const": "stt.transcribe" }, "d": { "$ref": "#/$defs/event" } } }
+        {
+          "$ref": "envelope.schema.json"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "evt"
+            },
+            "op": {
+              "const": "stt.transcribe"
+            },
+            "d": {
+              "$ref": "#/$defs/event"
+            }
+          }
+        }
       ]
     },
     {
       "allOf": [
-        { "$ref": "envelope.schema.json" },
-        { "properties": { "t": { "const": "res" }, "op": { "const": "stt.transcribe" }, "d": { "$ref": "#/$defs/result" } } }
+        {
+          "$ref": "envelope.schema.json"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "res"
+            },
+            "op": {
+              "const": "stt.transcribe"
+            },
+            "d": {
+              "$ref": "#/$defs/result"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "envelope.schema.json"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "req"
+            },
+            "op": {
+              "const": "stt.align"
+            },
+            "d": {
+              "$ref": "#/$defs/alignmentRequest"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "envelope.schema.json"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "evt"
+            },
+            "op": {
+              "const": "stt.align"
+            },
+            "d": {
+              "$ref": "#/$defs/event"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "envelope.schema.json"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "res"
+            },
+            "op": {
+              "const": "stt.align"
+            },
+            "d": {
+              "$ref": "#/$defs/result"
+            }
+          }
+        }
       ]
     }
   ]

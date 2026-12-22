@@ -33,6 +33,11 @@ class WaitingTranscriber:
         output_path.write_text('{"schema_version":1,"segments":[]}', encoding="utf-8")
         return {"out": str(output_path), "segments": 0, "duration": 1.0, "lang": "en"}
 
+    def align(self, input_path, output_path, text, options, report_phase):
+        report_phase("aligning")
+        output_path.write_text(json.dumps({"text": text, "lang": options["lang"]}), encoding="utf-8")
+        return {"out": str(output_path), "segments": 1, "duration": 1.0, "lang": options["lang"]}
+
 
 class SttServerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -78,8 +83,19 @@ class SttServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["t"], "res")
         self.assertEqual(response["id"], "status-1")
         self.assertEqual(response["d"]["state"], "ready")
-        self.assertEqual(response["d"]["ops"], ["stt.transcribe"])
+        self.assertEqual(response["d"]["ops"], ["stt.transcribe", "stt.align"])
         self.server.protocol.validators["service"].validate(response)
+
+    async def test_forced_alignment_dispatches_known_text_through_the_shared_envelope(self):
+        output = self.directory / "alignment.json"
+        async with connect(self.url) as connection:
+            await connection.send(self.message("align-1", "stt.align", {
+                "in": str(self.input_path), "out": str(output), "text": "Known clean words.", "opts": {"lang": "en"}}))
+            self.assertEqual((await self.receive(connection))["t"], "ack")
+            self.assertEqual((await self.receive(connection))["d"]["phase"], "aligning")
+            result = await self.receive(connection)
+        self.assertEqual(result["d"]["segments"], 1)
+        self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["text"], "Known clean words.")
 
     async def test_missing_id_closes_without_handler_error(self):
         async with connect(self.url) as connection:

@@ -42,10 +42,15 @@ export class AudioPatcher {
           if (!count) throw new Error('Empty dub window');
           let originalPower = 0, dubPower = 0;
           for (let i = 0; i < count; i++) { originalPower += originalBuffer.readFloatLE((i * target.channels + channels[0]) * 4) ** 2; dubPower += dubBuffer.readFloatLE(i * 4) ** 2; }
-          const gain = Math.max(0.25, Math.min(4, Math.sqrt(originalPower / Math.max(dubPower, 1e-12))));
-          const fade = Math.min(Math.round(0.02 * target.rate), Math.floor(count / 2));
+          const gain = (dub.autoGain ?? Math.max(0.25, Math.min(4, Math.sqrt(originalPower / Math.max(dubPower, 1e-12))))) * (dub.gain ?? 1);
+          const fadeIn = Math.min(Math.round((dub.fadeIn ?? .02) * target.rate), count);
+          const fadeOut = Math.min(Math.round((dub.fadeOut ?? .02) * target.rate), count);
           for (let i = 0; i < count; i++) {
-            const blend = fade ? Math.min(1, i / fade, (count - 1 - i) / fade) : 1;
+            const position = i / target.rate + (dub.envelopeOffset ?? 0);
+            const blend = dub.envelopeDuration === undefined
+              ? Math.min(1, fadeIn ? i / fadeIn : 1, fadeOut ? (count - 1 - i) / fadeOut : 1)
+              : Math.min(1, dub.originalFadeIn ? position / dub.originalFadeIn : 1,
+                dub.originalFadeOut ? Math.max(0, dub.envelopeDuration - position - 1 / target.rate) / dub.originalFadeOut : 1);
             const voice = dubBuffer.readFloatLE(i * 4) * gain;
             for (const channel of channels) {
               const offset = (i * target.channels + channel) * 4;

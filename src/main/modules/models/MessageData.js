@@ -10,15 +10,15 @@ export class MessageData {
     if (type === 'evt') return ProgressData.fromObject(value);
     if (type === 'ack') return EmptyData.fromObject(value);
     if (type === 'res') {
-      if (/^(app|title)\./.test(operation)) return ApplicationResultData.fromObject(value);
+      if (/^(app|title|library|transcript|edits|dubs|review)\./.test(operation)) return ApplicationResultData.fromObject(value);
       if (operation === 'service.status') return ServiceStatusData.fromObject(value);
-      if (operation === 'stt.transcribe') return TranscriptionResultData.fromObject(value);
+      if (operation === 'stt.transcribe' || operation === 'stt.align') return TranscriptionResultData.fromObject(value);
       return SpeechResultData.fromObject(value);
     }
-    const types = { 'title.get': TitleViewData, 'title.open': TitleOpenData, 'title.import': ArtifactImportData, 'title.plan': EditPlanData,
+    const types = { 'library.inspect': LibraryInspectData, 'library.add': LibraryAddData, 'library.open': LibraryOpenData, 'title.get': TitleViewData, 'title.open': TitleOpenData, 'title.import': ArtifactImportData, 'title.plan': EditPlanData,
       'title.correct': TranscriptCorrectionData, 'title.reference': VoiceReferenceData, 'title.review': EditReviewData,
-      'title.dub': DubbingData, 'stt.transcribe': TranscriptionData, 'tts.generate': SpeechGenerationData };
-    return (types[operation] ?? EmptyData).fromObject(value);
+      'title.dub': DubbingData, 'stt.transcribe': TranscriptionData, 'stt.align': TranscriptionData, 'tts.generate': SpeechGenerationData };
+    return (types[operation] ?? ((operation.startsWith('dubs.') || operation.startsWith('review.')) ? DubWorkspaceData : operation.startsWith('edits.') ? EditWorkspaceData : operation.startsWith('transcript.') ? TranscriptWorkspaceData : EmptyData)).fromObject(value);
   }
   valueFor(key) { return structuredClone(this.#value[key]); }
   toObject() { return structuredClone(this.#value); }
@@ -26,6 +26,37 @@ export class MessageData {
 
 export class EmptyData extends MessageData {
   static fromObject(value) { return new EmptyData(value); }
+}
+export class EditWorkspaceData extends MessageData {
+  static fromObject(value) { return new EditWorkspaceData(value); }
+  get workspacePath() { return this.valueFor('work'); }
+  get revision() { return this.valueFor('revision'); }
+  get transcriptRevision() { return this.valueFor('transcriptRevision'); }
+  get change() { return this.valueFor('change'); }
+}
+export class DubWorkspaceData extends EditWorkspaceData {
+  static fromObject(value) { return new DubWorkspaceData(value); }
+  get editRevision() { return this.valueFor('editRevision'); }
+}
+export class TranscriptWorkspaceData extends MessageData {
+  static fromObject(value) { return new TranscriptWorkspaceData(value); }
+  get workspacePath() { return this.valueFor('work'); }
+  get revision() { return this.valueFor('revision'); }
+  get change() { return this.valueFor('change'); }
+}
+export class LibraryInspectData extends MessageData {
+  static fromObject(value) { return new LibraryInspectData(value); }
+  get inputMoviePath() { return this.valueFor('input'); }
+}
+export class LibraryAddData extends MessageData {
+  static fromObject(value) { return new LibraryAddData(value); }
+  get inputMoviePath() { return this.valueFor('input'); }
+  get workspacePath() { return this.valueFor('work'); }
+  get audioTrack() { return this.valueFor('track'); }
+}
+export class LibraryOpenData extends MessageData {
+  static fromObject(value) { return new LibraryOpenData(value); }
+  get titleId() { return this.valueFor('id'); }
 }
 export class TitleOpenData extends MessageData {
   static fromObject(value) { return new TitleOpenData(value); }

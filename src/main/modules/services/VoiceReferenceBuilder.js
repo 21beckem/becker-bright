@@ -23,9 +23,10 @@ export class VoiceReferenceBuilder {
     return new VoiceReferenceBuilder(ffmpeg, storage, { padSeconds, gapSeconds, fadeSeconds, sampleRate });
   }
 
-  async build({ source, output, audioTrack = 0, transcript, segmentIds, ranges }) {
+  async build({ source, output, audioTrack = 0, transcript, segmentIds, ranges, repeat = 1 }) {
     if (typeof source !== 'string' || !source || typeof output !== 'string' || !output) throw new TypeError('Source and output paths are required');
     if (!Number.isInteger(audioTrack) || audioTrack < 0) throw new TypeError('audioTrack must be a non-negative integer');
+    if (!Number.isInteger(repeat) || repeat < 1 || repeat > 100) throw new TypeError('Reference repeat must be between 1 and 100');
     source = resolve(source);
     output = resolve(output);
     if (extname(output).toLowerCase() !== '.wav') throw new TypeError('Reference output must be a WAV file');
@@ -56,19 +57,20 @@ export class VoiceReferenceBuilder {
     let published = false;
     try {
       const temporaryOutput = join(directory, 'reference.wav');
-      const graph = this.#filterGraph(stream.index, selections, dialogueFilter);
+      let graph = this.#filterGraph(stream.index, selections, dialogueFilter);
+      if (repeat > 1) graph = graph.replace(/\[reference\]$/, '[once]') + `;[once]asplit=${repeat}${Array.from({ length: repeat }, (_, index) => `[repeat${index}]`).join('')};${Array.from({ length: repeat }, (_, index) => `[repeat${index}]`).join('')}concat=n=${repeat}:v=0:a=1[reference]`;
       await this.#ffmpeg.write(['-i', source, '-filter_complex', graph, '-map', '[reference]',
         '-ar', String(this.#settings.sampleRate), '-ac', '1', '-c:a', 'pcm_s16le'], temporaryOutput);
       const outputProbe = await this.#ffmpeg.probe(temporaryOutput);
       const audio = outputProbe.streams.find(item => item.codec_type === 'audio');
       const duration = Number(audio?.duration ?? outputProbe.format?.duration);
-      const expectedDuration = selections.reduce((sum, selection) => sum + selection.end - selection.start, 0) + this.#settings.gapSeconds * (selections.length - 1);
+      const expectedDuration = (selections.reduce((sum, selection) => sum + selection.end - selection.start, 0) + this.#settings.gapSeconds * (selections.length - 1)) * repeat;
       if (!audio || audio.channels !== 1 || Number(audio.sample_rate) !== this.#settings.sampleRate ||
           !Number.isFinite(duration) || duration <= 0 || Math.abs(duration - expectedDuration) > 0.02) throw new Error('Reference WAV failed validation');
       const reference = VoiceReference.fromObject({ storage: this.#storage, record: {
         schema_version: 1, source, output, audioTrack, audioStreamIndex: stream.index,
         sourceDuration, channelLayout: stream.channel_layout ?? null, selections,
-        ...this.#settings, sampleRate: Number(audio.sample_rate), channels: audio.channels, duration,
+        ...this.#settings, repeat, sampleRate: Number(audio.sample_rate), channels: audio.channels, duration,
       } });
       await this.#storage.publishNewFile(temporaryOutput, output);
       published = true;

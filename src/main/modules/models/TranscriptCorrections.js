@@ -17,6 +17,8 @@ export class TranscriptCorrections {
     return new TranscriptCorrections(record ?? { schema_version: 1, sourceFingerprint: transcript.fingerprint, revision: 0, segments: [] }, storage);
   }
   static async load(path, storage) { return TranscriptCorrections.fromObject({ record: await storage.readJson(path), storage }); }
+  static async loadWorking(path, storage) { return Transcript.forStudio({ record: await storage.readJson(path) }); }
+  static async saveWorking(path, transcript, storage) { transcript.validateStudio(); await storage.writeJson(path, transcript.toStudioObject()); }
   toObject() { return structuredClone(this.#record); }
   async save(path) { await this.#storage.writeJson(path, this.toObject()); }
   apply(transcript) {

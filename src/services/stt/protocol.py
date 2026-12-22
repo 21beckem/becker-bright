@@ -38,7 +38,7 @@ class ServiceProtocol:
             raise ValueError("Only requests may be sent to the STT service")
         if operation == "service.status":
             schema_name = "service"
-        elif operation == "stt.transcribe":
+        elif operation in ("stt.transcribe", "stt.align"):
             schema_name = "stt"
         else:
             raise LookupError("Unknown operation")
@@ -47,6 +47,6 @@ class ServiceProtocol:
 
     def serialize(self, message):
         value = message.to_object()
-        schema_name = "stt" if message.message_type in ("evt", "res") and message.operation == "stt.transcribe" else "service"
+        schema_name = "stt" if message.message_type in ("evt", "res") and message.operation in ("stt.transcribe", "stt.align") else "service"
         self.validators[schema_name].validate(value)
         return message.to_json()

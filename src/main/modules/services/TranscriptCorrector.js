@@ -9,6 +9,34 @@ export class TranscriptCorrector {
   constructor(storage) { this.#storage = storage; }
   static fromObject({ storage = Storage.fromObject() } = {}) { return new TranscriptCorrector(storage); }
 
+  prepareWorkingChange(before, after, edits, dubs, confirmClear = false) {
+    const changedSegments = new Set([...before.segments, ...after.segments].filter(segment => {
+      const old = before.segments.find(item => item.id === segment.id), next = after.segments.find(item => item.id === segment.id);
+      return !old || !next || JSON.stringify(old) !== JSON.stringify(next);
+    }).map(segment => segment.id));
+    const oldWords = new Map(before.segments.flatMap(segment => segment.words).map(word => [word.id, word]));
+    const newWords = new Map(after.segments.flatMap(segment => segment.words).map(word => [word.id, word]));
+    const changedWords = new Set([...oldWords.keys(), ...newWords.keys()].filter(id => JSON.stringify(oldWords.get(id)) !== JSON.stringify(newWords.get(id))));
+    const affected = edits.edits.filter(edit => {
+      if (edit.scope === 'segment' || !Array.isArray(edit.wordIds) || !edit.wordIds.length) return changedSegments.has(edit.segmentId);
+      const segment = after.segments.find(segment => segment.id === edit.segmentId);
+      if (!segment || edit.wordIds.some(id => changedWords.has(id))) return true;
+      const positions = edit.wordIds.map(id => segment.words.findIndex(word => word.id === id));
+      return positions.some((position, index) => position < 0 || position !== positions[0] + index);
+    });
+    const removedIds = new Set(affected.map(edit => edit.id));
+    const removedDubs = dubs.dubs.filter(dub => removedIds.has(dub.editId) || (!edits.edits.some(edit => edit.id === dub.editId) && changedSegments.has(dub.segmentId)) ||
+      dub.takes?.some(take => take.blocks.some(block => after.ignoreSections.some(section => block.start < section.end && block.start + (block.sourceEnd - block.sourceStart) / block.speed > section.start))));
+    if ((affected.length || removedDubs.length) && !confirmClear) {
+      const error = new Error(`This change removes ${affected.length} dependent edit(s) and ${removedDubs.length} dub(s). This cannot be undone. Continue?`);
+      error.code = 'DEPENDENCIES_EXIST'; throw error;
+    }
+    return { edits: { ...edits, ...(edits.schema_version === 2 ? { revision: edits.revision + 1, planningWarnings: (edits.planningWarnings ?? []).filter(warning => warning.wordIds?.length ? !warning.wordIds.some(id => changedWords.has(id)) : !changedSegments.has(warning.segmentId)) } : {}), edits: edits.edits.filter(edit => !removedIds.has(edit.id)) },
+      dubs: { ...dubs, ...(dubs.schema_version === 2 ? { revision: dubs.revision + 1 } : {}), dubs: dubs.dubs.filter(dub => !removedDubs.includes(dub)) },
+      cleared: affected.length + removedDubs.length,
+      warning: changedSegments.size && dubs.dubs.length ? 'Transcript changed. Check any other dubs or voice references that use this dialogue.' : null };
+  }
+
   async correct({ sourcePath, correctionsPath, changes, editsPath, dubsPath }) {
     const paths = [sourcePath, correctionsPath, editsPath, dubsPath].filter(Boolean);
     for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {
