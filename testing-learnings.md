@@ -63,6 +63,10 @@ The Dub milestone is implemented with owner-approved independent recording copie
 
 Dub integration checks use real FFmpeg with fake generation/alignment and cover copied-source independence, take restoration, reference sharing/audition, failures, persistence, fitting, overlap/revision guards, unplaced takes, disconnect recovery, and sample-level preview/export consistency. Browser checks cover generation, earlier-take restoration, speed changes, splitting, original/new position, named references/audition, dragging and fade handles, and neighborhood navigation. Actual TTS delivery and WhisperX word boundaries still require the owner's listening check. The app continues to rely on the existing center/stereo-channel approach; background separation is not added.
 
+## Studio Review/export implementation
+
+The owner verified Dub and approved the final Review/export view without further design input. Review reuses composed previews and adds full-movie navigation, a read-only timeline, visible changes, next-dub skipping, and a single export operation. Export tests use real FFmpeg with fake speech fixtures and verify a copied-video MKV with default edited and secondary original audio, original preservation, restart, invalid/stale requests, stale download withdrawal, disabled categories, and retention of a successful export after assembly failure.
+
 ## Research note
 
 The upstream [Chatterbox README](https://github.com/resemble-ai/chatterbox) documents CFG and exaggeration tuning and notes that higher exaggeration can accelerate speech. These controls justify a focused listening experiment; they do not establish reliable reproduction of this movie's shouted delivery. Verify against the installed model version when implementing experiments.

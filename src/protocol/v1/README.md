@@ -121,6 +121,8 @@ Media URLs use registered `key=take&id=TAKE_ID&work=...` and `key=referencePrevi
 
 ## Application processing commands
 
+Studio Review adds `review.get` (`work`) and `review.export` (`work,revision,editRevision,transcriptRevision`) under the same envelope. Both return the Dub snapshot plus `outputCurrent,outputUrl,exportError` and the export `active` flag. Get remains available during export. Export reports `composing_soundtrack`, `assembling_movie`, and `saved`; no timed-out request should be automatically replayed. It validates placed dubs for enabled edits, writes a separate attempt, and commits all output pointers only after assembly succeeds. `key=reviewExport&work=...&download=1` serves only the current composition from the active workspace. Original/New preview continues using revision-bound `dubs.preview` with no neighborhood range in the Review client.
+
 Connect to `ws://127.0.0.1:8787/ws`. Every accepted request produces `ack`, optional phase `evt` messages, and one terminal `res` or `err`, retaining its `id` and `op`. Successful application responses use `d: { "result": { ... } }`. Errors keep the common `code`, `msg`, `retry` shape. Use fresh IDs per connection; duplicate IDs close the connection because their outcomes would be ambiguous. Work continues if its client disconnects.
 
 | Operation | Request `d` | Result |

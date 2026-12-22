@@ -15,6 +15,7 @@ export class Timeline {
     canvas.addEventListener('pointercancel', () => { this.#drag = null; this.draw(); });
     canvas.addEventListener('keydown', event => {
       if (this.#disabled) return;
+      if (this.#mode === 'review') { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); this.#onSeek(this.#time + (event.key === 'ArrowRight' ? 1 : -1)); } return; }
       if (event.key === 'Delete' && this.#selected && (this.#mode === 'dub' ? this.#selected.kind === 'Dub' : this.#mode !== 'edit' || this.#selected.kind === 'Edit')) { event.preventDefault(); this.#onChange(this.#mode === 'dub' ? { type: 'delete', editId: this.#selected.editId, blockId: this.#selected.id } : { type: `delete${this.#selected.kind}`, id: this.#selected.id }); }
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); this.#onSeek(this.#time + (event.key === 'ArrowRight' ? .1 : -.1)); }
     });
@@ -54,6 +55,7 @@ export class Timeline {
     const point = this.#point(event); if (point.x < 120) return;
     this.#canvas.focus(); this.#canvas.setPointerCapture(event.pointerId);
     const hit = this.#hit(point.x, point.y), time = this.#timeAt(point.x);
+    if (this.#mode === 'review') { this.#onSeek(time); return; }
     if (this.#mode === 'dub') {
       if (hit?.kind === 'Generate' || hit?.kind === 'Reference') { this.#onEdit({ kind: hit.kind, editId: hit.item.id }); return; }
       if (hit && ['Dub', 'FadeIn', 'FadeOut'].includes(hit.kind)) {
@@ -141,6 +143,7 @@ export class Timeline {
     }
   }
   draw() {
+    if (this.#mode === 'review') { this.#drawReview(); return; }
     if (this.#mode === 'dub') { this.#drawDub(); return; }
     const width = this.#scroll.clientWidth; if (!width) return;
     const ratio = devicePixelRatio || 1;
@@ -211,6 +214,15 @@ export class Timeline {
     ctx.restore(); ctx.fillStyle = '#f1f7fc'; ctx.fillRect(0, 0, 120, 222);
     ctx.fillStyle = '#38566e'; ctx.font = '600 11px Segoe UI';
     for (const [text, y] of [['MOVIE TIME', 17], [this.#mode === 'edit' ? 'Edits' : 'Ignore sections', 52], ['Segments', 104], ['Words', 168]]) ctx.fillText(text, 12, y);
+  }
+  #drawReview() {
+    const width = this.#scroll.clientWidth; if (!width) return;
+    const ctx = this.#context, ratio = devicePixelRatio || 1; this.#canvas.width = width * ratio; this.#canvas.height = 100 * ratio; this.#canvas.style.width = `${width}px`; this.#canvas.style.height = '100px'; ctx.scale(ratio, ratio); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, 100);
+    const x = time => 120 + time * this.#scale - this.#scroll.scrollLeft, step = [1, 5, 10, 30, 60, 300, 600, 1800].find(step => step * this.#scale > 65) ?? 3600;
+    ctx.save(); ctx.beginPath(); ctx.rect(120, 0, width - 120, 100); ctx.clip();
+    for (let time = Math.floor(this.#scroll.scrollLeft / this.#scale / step) * step; x(time) < width; time += step) { ctx.fillStyle = '#38566e'; ctx.font = '11px Segoe UI'; ctx.fillText(`${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`, x(time) + 3, 18); ctx.fillStyle = '#e0eaf3'; ctx.fillRect(x(time), 25, 1, 70); }
+    for (const block of this.#data.blocks ?? []) { ctx.fillStyle = '#72b5e9'; ctx.fillRect(x(block.start), 36, Math.max(3, (block.end - block.start) * this.#scale), 40); }
+    ctx.fillStyle = '#b94522'; ctx.fillRect(x(this.#time), 22, 2, 72); ctx.restore(); ctx.fillStyle = '#f1f7fc'; ctx.fillRect(0, 0, 120, 100); ctx.fillStyle = '#38566e'; ctx.font = '600 11px Segoe UI'; ctx.fillText('MOVIE TIME', 12, 18); ctx.fillText('Active dubs', 12, 60);
   }
   #drawDub() {
     const width = this.#scroll.clientWidth; if (!width) return;

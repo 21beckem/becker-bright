@@ -10,7 +10,7 @@ export class MessageData {
     if (type === 'evt') return ProgressData.fromObject(value);
     if (type === 'ack') return EmptyData.fromObject(value);
     if (type === 'res') {
-      if (/^(app|title|library|transcript|edits|dubs)\./.test(operation)) return ApplicationResultData.fromObject(value);
+      if (/^(app|title|library|transcript|edits|dubs|review)\./.test(operation)) return ApplicationResultData.fromObject(value);
       if (operation === 'service.status') return ServiceStatusData.fromObject(value);
       if (operation === 'stt.transcribe' || operation === 'stt.align') return TranscriptionResultData.fromObject(value);
       return SpeechResultData.fromObject(value);
@@ -18,7 +18,7 @@ export class MessageData {
     const types = { 'library.inspect': LibraryInspectData, 'library.add': LibraryAddData, 'library.open': LibraryOpenData, 'title.get': TitleViewData, 'title.open': TitleOpenData, 'title.import': ArtifactImportData, 'title.plan': EditPlanData,
       'title.correct': TranscriptCorrectionData, 'title.reference': VoiceReferenceData, 'title.review': EditReviewData,
       'title.dub': DubbingData, 'stt.transcribe': TranscriptionData, 'stt.align': TranscriptionData, 'tts.generate': SpeechGenerationData };
-    return (types[operation] ?? (operation.startsWith('dubs.') ? DubWorkspaceData : operation.startsWith('edits.') ? EditWorkspaceData : operation.startsWith('transcript.') ? TranscriptWorkspaceData : EmptyData)).fromObject(value);
+    return (types[operation] ?? ((operation.startsWith('dubs.') || operation.startsWith('review.')) ? DubWorkspaceData : operation.startsWith('edits.') ? EditWorkspaceData : operation.startsWith('transcript.') ? TranscriptWorkspaceData : EmptyData)).fromObject(value);
   }
   valueFor(key) { return structuredClone(this.#value[key]); }
   toObject() { return structuredClone(this.#value); }

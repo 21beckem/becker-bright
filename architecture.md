@@ -87,6 +87,8 @@ The existing Orchestrator exposes `dubs.get/change/reference/audition/generate/f
 
 ### Node.js application
 
+The owner approved the final Studio Review/export view after verifying Dub. **ReviewView** owns full-movie playback, Original/New comparison, next-dub navigation, a read-only **Timeline** mode, visible change summaries, and export/download status. It reuses **PlaybackController**, **AudioComposer**, and **MovieAssembler**. No additional approval state is introduced. `review.get` reads committed state while export runs; `review.export` checks workspace and dub/edit/transcript revisions, composes and assembles into one new attempt, then atomically publishes output pointers. Failed exports preserve a previous successful export. Download URLs are workspace-bound and available only for the current composition. The MKV keeps copied video, edited/default audio, original audio, subtitles, attachments, and source metadata/chapters through the existing assembler.
+
 The owner subsequently approved the Original Transcript milestone and these extensions:
 
 - **Transcript** represents the working words, stable identities, segments, and ignore sections. It validates word overlap and ownership, anchors nonempty segment extents to words, and applies editing operations to a new validated instance.

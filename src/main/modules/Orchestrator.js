@@ -62,6 +62,7 @@ export class Orchestrator {
   async waitForIdle() { await this.#running?.catch(() => {}); }
   executeMessage(message, onEvent) { return this.execute(message.operation, message.data.toObject(), message.requestId, onEvent); }
   async execute(operation, data, requestId, onEvent = () => {}) {
+    if (operation === 'review.get') { this.#requireWorkspace(data.work); return this.#reviewSnapshot(); }
     if (operation === 'dubs.get') { this.#requireWorkspace(data.work); return this.#dubSnapshot(); }
     if (operation === 'dubs.preview') {
       this.#requireWorkspace(data.work);
@@ -104,6 +105,7 @@ export class Orchestrator {
       return this.snapshot();
     }
     if (!this.#title) throw new Error('Open a title workspace first');
+    if (operation === 'review.export') return this.#exportReview(data, requestId, onEvent);
     if (operation.startsWith('dubs.')) return this.#executeDubs(operation, data, requestId, onEvent);
     if (operation.startsWith('edits.')) return this.#executeEdits(operation, data, requestId, onEvent);
     if (operation.startsWith('transcript.')) return this.#executeTranscript(operation, data, requestId, onEvent);
@@ -320,6 +322,36 @@ export class Orchestrator {
     return Edits.forStudio({ record: path ? await this.#storage.readJson(path) : {}, transcript, enabledCategories: this.#config.get('studioEditCategories') });
   }
   async #workingDubs() { return Dubs.fromObject(this.#title.artifacts.dubs ? await this.#storage.readJson(this.#title.artifacts.dubs) : {}); }
+  async #reviewSnapshot() {
+    const state = await this.#dubSnapshot(), artifacts = this.#title.artifacts;
+    let outputCurrent = false;
+    if (artifacts.outputRecord) try { outputCurrent = (await this.#storage.readJson(artifacts.outputRecord)).signature === await this.#patchSignature(); } catch {}
+    const last = this.#title.toObject().operations.filter(operation => operation.operation === 'review.export').at(-1);
+    return { ...state, active: this.#active?.operation === 'review.export', exportError: ['failed', 'interrupted'].includes(last?.state) ? last.error : null,
+      outputCurrent, outputUrl: outputCurrent ? `/media?key=reviewExport&work=${encodeURIComponent(this.#title.work)}&download=1` : null };
+  }
+  async #exportReview(data, requestId, onEvent) {
+    this.#requireWorkspace(data.work);
+    const transcript = await this.#workingTranscript(), edits = await this.#workingEdits(transcript), dubs = await this.#workingDubs();
+    this.#dubRevision(data, dubs, edits, transcript); dubs.validate(transcript, edits);
+    for (const edit of edits.approved()) if (!dubs.selected(edit.id)?.blocks.length) throw new Error(`Missing dub for ${edit.replacement}. Place a take in Dub before exporting.`);
+    const blocks = dubs.blocks(new Set(edits.approved().map(edit => edit.id)));
+    const signature = createHash('sha256').update(JSON.stringify([edits.compositionFingerprint, blocks])).digest('hex');
+    const attempt = await this.#title.begin(requestId, 'review.export'), path = name => join(attempt.directory, name);
+    try {
+      onEvent({ phase: 'composing_soundtrack' });
+      await this.#services.composer.compose({ source: this.#title.input, audioTrack: this.#title.track, duration: transcript.duration, blocks, directory: attempt.directory, output: path('patched.wav') });
+      onEvent({ phase: 'assembling_movie' });
+      await this.#services.assembler.assemble(this.#title.input, path('patched.wav'), path('clean.mkv'), this.#config.get('outputCodec'), this.#title.track);
+      const artifacts = { ...this.#title.artifacts, dubs: path('dubs.json'), edits: path('edits.json'), patchedAudio: path('patched.wav'), patchRecord: path('patch.json'), output: path('clean.mkv'), outputRecord: path('output.json') };
+      if (!artifacts.studioTranscript) { artifacts.studioTranscript = path('working.json'); await TranscriptCorrections.saveWorking(artifacts.studioTranscript, transcript, this.#storage); delete artifacts.corrections; }
+      await this.#storage.writeJson(artifacts.dubs, dubs.toObject());
+      await this.#storage.writeJson(artifacts.edits, edits.withSource({ transcriptPath: artifacts.studioTranscript, correctionsRequired: false }).toObject());
+      await this.#storage.writeJson(artifacts.patchRecord, { signature }); await this.#storage.writeJson(artifacts.outputRecord, { signature });
+      await this.#title.finish(attempt, { artifacts }); onEvent({ phase: 'saved' });
+      return { ...await this.#reviewSnapshot(), active: false };
+    } catch (error) { await this.#title.finish(attempt, {}, error); throw error; }
+  }
   async #workingReferences() {
     return VoiceReferences.fromObject(this.#title.artifacts.voiceReferences ? await this.#storage.readJson(this.#title.artifacts.voiceReferences)
       : { references: this.#title.references.map(reference => ({ id: reference.id, name: reference.name, legacyPath: reference.path, segmentIds: [], repeat: 1, revision: 0 })) });
@@ -484,6 +516,7 @@ export class Orchestrator {
   }
   async mediaPath(key, id, work) {
     if (!this.#title) return null;
+    if (key === 'reviewExport') { if (work !== this.#title.work) return null; return (await this.#reviewSnapshot()).outputCurrent ? this.#title.artifacts.output : null; }
     if (key === 'preview') {
       if (work !== this.#title.work || typeof id !== 'string' || !/^(original-\d+-\d+-\d+-\d+-\d+|composed-[a-f0-9]{64})$/.test(id)) return null;
       return join(this.#title.work, 'previews', `${id}.mp4`);

@@ -46,7 +46,7 @@ a { color: var(--accent); text-decoration: none; }
 .connection:before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; }
 .connection.connected { color: #176148; }
 
-main { max-width: 1510px; margin: auto; padding: 52px 4% 24px; }
+main { max-width: 1510px; margin: auto; padding: 20px 4% 24px; }
 .page-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; }
 .eyebrow { font-size: 11px; letter-spacing: 2px; font-weight: 700; color: #345873; margin: 0 0 12px; }
 h1 { font-size: 38px; letter-spacing: -1.3px; font-weight: 600; line-height: 1.1; margin: 0 0 12px; }
@@ -153,6 +153,12 @@ input:disabled, select:disabled { opacity: 1; color: #506579; background: #e5edf
 .timeline-scroll { overflow-x: auto; overflow-y: hidden; position: relative; padding: 0; }
 .timeline-canvas { display: block; position: sticky; left: 0; touch-action: none; }
 .timeline-spacer { height: 1px; }
+.review-preview, .review-export { padding: 22px; margin-top: 24px; }
+.review-preview video { display: block; width: 100%; max-height: 65vh; aspect-ratio: 16/9; object-fit: contain; background: #102638; border-radius: 8px; }
+#review select { color: var(--ink); background: white; border: 1px solid var(--control-border); padding: 9px; border-radius: 7px; }
+#review-next, #review-save { color: #345873; font-size: 13px; }
+#review-download { padding: 10px 16px; align-self: center; font-weight: 600; color: #124c80; }
+.review-export p { line-height: 1.6; }
 .dub-take-label { display: inline-flex; gap: 7px; align-items: center; font-size: 12px; }
 #dub select, #dub input[type=number], #dub-reference-name { color: var(--ink); background: white; border: 1px solid var(--control-border); border-radius: 7px; padding: 8px; max-width: 100%; }
 #dub-takes { max-width: 210px; }

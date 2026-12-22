@@ -63,6 +63,14 @@ Restart with `npm start` (or `begin.bat`), refresh Studio, open a title, and cho
 
 Verification: `node src/main/tests/dub-studio.test.js` uses real FFmpeg, fake speech generation/alignment, actual WebSocket commands, and isolated movies. It covers independent sources/regeneration, take restoration, references, fitting/cuts, overlap/revision protection, unplaced takes, failures/restart, preview/export consistency, and disconnect recovery. Python STT tests cover forced alignment without recognition. Actor likeness, delivery, and real alignment quality need the owner's listening check. Tests make no paid AI calls.
 
+## Studio Review and export
+
+Restart the server and refresh Studio, select a title, and choose **Review**. The large preview plays the whole movie with selected takes in enabled categories. Original/New retains movie position. **Skip to next dub** appears when the next dub is over ten seconds away and lands five seconds before it; the page indicates when no edits remain. Click the read-only timeline or a change summary to seek. There is no save/approval button.
+
+**Export movie** creates a new MKV in a separate workspace attempt, using the same composer as preview. Video is copied, edited audio is default, and original audio is included as another track. The existing assembler retains subtitles, attachments, metadata, and chapters. Missing placed dubs for enabled edits must be completed before export; preview still plays original dialogue there and shows the missing count. Disabling all categories exports unchanged dialogue.
+
+When export finishes, **Download MKV** becomes available. Refresh/reconnect checks server state without replaying export; work continues after disconnection. Editing the composition hides stale download links. Failed export preserves the last successful artifact. Source media is never overwritten. Verification: `node src/main/tests/review-studio.test.js` exercises real composition/assembly, original preservation, revisions, restart, stale downloads, and failure recovery with isolated test movies.
+
 ## Processing commands
 
 The Studio dubbing workflow above is independent of these older batch commands.
